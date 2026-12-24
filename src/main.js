@@ -49,7 +49,7 @@ function light(dt, snap) {
   const c = post.cloud, relief = S.city?.relief || 0; c.uSun.value.copy(sun.position).normalize(); c.uSunC.value.copy(sc).multiplyScalar(up ? si * .3 + day * .22 : si * .35); c.uAmbC.value.copy(top).lerp(hor, .55).multiplyScalar(.8 + oc * .25).add(C(.012, .012, .02).multiplyScalar(night)); c.uBase.value = relief + 15; c.uFog.value = t.fog; c.uFogTop.value = relief + 7;
   c.uDrift.value.addScaledVector(U.uWind.value, -dt * .5 - .0).add(new THREE.Vector2(-.12 * dt, 0));
   fx.set(t.rain < .03 ? 0 : t.rain, t.snow < .03 ? 0 : t.snow, relief + 16.5); fx.light(new THREE.Color().copy(hemi.color).multiplyScalar(.7).add(C(.1, .1, .12)));
-  post.fin.uExp.value = lerp(1.25, 1.7, Math.max(night, gold * .7)) * lerp(1, 1.12, oc * day);
+  post.fin.uExp.value = lerp(1.25, 1.7, Math.max(night, gold * .7)) * lerp(1, .8, oc * day);
   if (U.uFlash.value > 0) hemi.intensity += U.uFlash.value * 7;
   const key = [deg.toFixed(0), oc.toFixed(1), night.toFixed(1)].join(); if (key !== envKey && (!light.busy || snap)) { envKey = key; const old = envRT, f = U.uFlash.value; envRT = pm.fromScene(room.envScene, .02, .1, 20); scene.environment = envRT.texture; old?.dispose(); light.busy = true; setTimeout(() => light.busy = false, 250); }
   scene.environmentIntensity = .75;
