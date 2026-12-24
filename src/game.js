@@ -1,8 +1,8 @@
 // Fly the mail: a toy biplane, real addresses, real wind.
 import * as THREE from 'three';
 import { U, NOISE } from './shade.js';
-import { HALF } from './data.js';
-import { DESK, PROPS } from './room.js';
+import { HALF, K, DESK } from './data.js';
+import { PROPS } from './room.js';
 import { snd } from './audio.js';
 import { geo, assetMat } from './assets.js';
 const $ = id => document.getElementById(id), V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp;
@@ -18,7 +18,7 @@ function makePlane() {
 
 export function makeGame(scene, camera, api) {
   const P = makePlane(); scene.add(P.g);
-  const home = new V3(47, DESK + .5, 41), pos = home.clone(), vel = new V3(); let yaw = .5, pitch = 0, roll = 0, speed = 0, mode = 'desk', time = 0, score = 0, combo = 1, count = 0, best = 0, dead = 0, target = null, boost = 0, pool = [], cd = 0, intro = 0, maxT = 75;
+  const home = new V3(47 * K, DESK + .5, 41 * K), pos = home.clone(), vel = new V3(); let yaw = .5, pitch = 0, roll = 0, speed = 0, mode = 'desk', time = 0, score = 0, combo = 1, count = 0, best = 0, dead = 0, target = null, boost = 0, pool = [], cd = 0, intro = 0, maxT = 75;
   const keys = {}, touch = { x: 0, y: 0, boost: false };
   // target marker
   const mk = new THREE.Group(); mk.visible = false; scene.add(mk);
@@ -34,13 +34,13 @@ export function makeGame(scene, camera, api) {
   const G = 15, bestKey = () => 'tabletown:best:' + api.placeKey();
 
   function targets() { const c = api.city(), map = api.map(), out = []; const ok = p => Math.abs(p[0]) < HALF - 3 && Math.abs(p[1]) < HALF - 3;
-    for (const p of map.pois) if (ok(p.p)) out.push({ x: p.p[0], z: p.p[1], name: p.name, kind: p.kind });
+    for (const p of map.pois) if (ok(p.p) && !(p.sure < .7)) out.push({ x: p.p[0], z: p.p[1], name: p.name, kind: p.kind });
     for (const b of c.list) if (ok([b.cx, b.cz]) && !b.part) { if (b.name) out.push({ x: b.cx, z: b.cz, name: b.name, kind: '' }); else if (b.addr) out.push({ x: b.cx, z: b.cz, name: b.addr, kind: '', w: .4 }); }
     if (out.length < 8) for (const b of c.list) if (ok([b.cx, b.cz])) { const n = map.roads.filter(r => r.name).map(r => [r.name, Math.min(...r.pts.map(p => Math.hypot(p[0] - b.cx, p[1] - b.cz)))]).sort((a, q) => a[1] - q[1])[0]; out.push({ x: b.cx, z: b.cz, name: n ? 'Rooftop on ' + n[0] : 'A rooftop nearby', kind: '' }); if (out.length > 60) break; }
     while (out.length < 6) out.push({ x: (Math.random() - .5) * 50, z: (Math.random() - .5) * 50, name: 'Open ground', kind: '' }); return out; }
   function next() { let c, d, i = 0; do { c = pool[Math.random() * pool.length | 0]; d = Math.hypot(c.x - pos.x, c.z - pos.z); } while (++i < 60 && (c === target || c.name === target?.name || d < 14 || d > 46 || (c.w && Math.random() > c.w)));
     target = c; mk.position.set(c.x, api.city().top(c.x, c.z) + .12, c.z); mk.visible = true; $('jobK').textContent = c.kind ? `Next parcel, ${c.kind}` : 'Next parcel'; $('jobN').textContent = c.name; }
-  const flat = (x, z) => { let t = api.city().top(x, z); for (const p of PROPS) if (Math.hypot(x - p.x, z - p.z) < p.r) t = Math.max(t, p.top); return Math.abs(x) > 134 || z > 78 || z < -70 ? -60 : t; };
+  const flat = (x, z) => { let t = api.city().top(x, z); for (const p of PROPS) if (Math.hypot(x - p.x, z - p.z) < p.r) t = Math.max(t, p.top); return Math.abs(x) > 134 * K || z > 78 * K || z < -70 * K ? -90 : t; };
 
   function drop() { if (mode !== 'fly' || dead > 0 || cd > 0) return; cd = .55; const g = new THREE.Group(); g.add(new THREE.Mesh(geo.parcel, pm)); const ch = new THREE.Mesh(geo.chute, pm); ch.scale.setScalar(.01); g.add(ch); g.traverse(o => o.castShadow = true); g.position.copy(pos).y -= .4; g.v = dropV(); g.ch = ch; g.t = 0; scene.add(g); boxes.push(g); snd.tone([420, 300], .12, 'triangle', .15); }
   const dropV = () => vel.clone().multiplyScalar(.75).setY(Math.min(vel.y * .5, 0)), stepV = (v, dt) => { v.y = Math.max(v.y - G * dt, -11); v.x += (api.wind().x * 1.2 - v.x) * dt * .5; v.z += (api.wind().y * 1.2 - v.z) * dt * .5; };
@@ -70,9 +70,9 @@ export function makeGame(scene, camera, api) {
     if (dead > 0) { dead -= dt; if (dead <= 0) { pos.y = Math.max(flat(pos.x, pos.z), api.city().relief) + 9; pitch = roll = 0; speed = 8; P.g.visible = true; } }
     else {
       const ix = clamp((keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0) + touch.x, -1, 1), iy = clamp((keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0) - touch.y, -1, 1), bo = keys.ShiftLeft || keys.ShiftRight || touch.boost;
-      boost += ((bo ? 1 : 0) - boost) * dt * 4; roll += (-ix * 1.05 - roll) * Math.min(1, dt * 5); let tp = iy * .72; if (pos.y > 27) tp = Math.min(tp, -.25); if (intro > .7) tp = .4; pitch += (tp - pitch) * Math.min(1, dt * 3.6);
-      let turn = roll * 1.75; const R = Math.hypot(pos.x, pos.z); if (R > 66) { const h = Math.atan2(pos.x, pos.z); let d = Math.atan2(Math.sin(h - yaw), Math.cos(h - yaw)); turn += clamp(d * 2.4, -2.6, 2.6) * clamp((R - 66) / 8, 0, 1); }
-      yaw += turn * dt; speed += (9 + boost * 7 - Math.sin(pitch) * 3 - speed) * dt * 2.2; fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)); const gust = 1 + .5 * Math.sin(U.uTime.value * 1.7); vel.copy(fwd).multiplyScalar(speed); vel.x += api.wind().x * gust; vel.z += api.wind().y * gust; pos.addScaledVector(vel, dt);
+      boost += ((bo ? 1 : 0) - boost) * dt * 4; roll += (-ix * 1.05 - roll) * Math.min(1, dt * 5); let tp = iy * .72; if (pos.y > 30) tp = Math.min(tp, -.25); if (intro > .7) tp = .4; pitch += (tp - pitch) * Math.min(1, dt * 3.6);
+      let turn = roll * 1.75; const R = Math.hypot(pos.x, pos.z); if (R > HALF + 42) { const h = Math.atan2(pos.x, pos.z); let d = Math.atan2(Math.sin(h - yaw), Math.cos(h - yaw)); turn += clamp(d * 2.4, -2.6, 2.6) * clamp((R - HALF - 42) / 8, 0, 1); }
+      yaw += turn * dt; speed += (9.6 + boost * 8 - Math.sin(pitch) * 3 - speed) * dt * 2.2; fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)); const gust = 1 + .5 * Math.sin(U.uTime.value * 1.7); vel.copy(fwd).multiplyScalar(speed); vel.x += api.wind().x * gust; vel.z += api.wind().y * gust; pos.addScaledVector(vel, dt);
       const nose = tmp.copy(pos).addScaledVector(fwd, .6), g = Math.max(flat(nose.x, nose.z), flat(pos.x, pos.z)); if (intro <= 0 && pos.y - .34 < g) crash(); else if (intro > 0) pos.y = Math.max(pos.y, g + .8);
       P.g.position.copy(pos); P.g.rotation.set(pitch, yaw, roll, 'YXZ');
       const sp = tmp.copy(pos); sp.y -= .4; const sv = dropV(); let s = 0; while (s++ < 160) { stepV(sv, .03); sp.addScaledVector(sv, .03); if (sp.y < flat(sp.x, sp.z) + .16) break; } aim.visible = s < 160; aim.position.set(sp.x, flat(sp.x, sp.z) + .15, sp.z); const hit = Math.hypot(sp.x - target.x, sp.z - target.z) < 1.8; aim.material.color.set(hit ? '#7dff8a' : '#ffffff'); aim.scale.setScalar(hit ? 1.35 : 1);

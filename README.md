@@ -4,7 +4,9 @@ Type any address and get that neighbourhood as a 1:1000 model on a desk, lit by 
 
 `npm install`, then `npm run dev`.
 
-- `src/data.js`: search (Photon, Nominatim), map (Overpass, OpenFreeMap fallback), weather (Open-Meteo), terrain, sun position
+- `src/overture.js`: the city itself from Overture Maps static tiles, and the true city centre
+- `api/trees.js`: single trees from Meta's canopy height map. `api/sat.js`: ground and roof colour from Sentinel-2
+- `src/data.js`: search (city list, Photon, Nominatim), backup maps (Overpass, OpenFreeMap), weather (Open-Meteo), terrain, sun position
 - `src/ground.js`, `src/city.js`, `src/shade.js`: painting the slab, building the city, shaders
 - `src/room.js`, `src/post.js`, `src/weatherfx.js`: desk, clouds and lens, rain, snow, lightning
 - `src/game.js`: the flying game

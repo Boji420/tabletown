@@ -13,7 +13,7 @@ export function makeWeather(scene, small) {
       ${snow ? 'vec3 UP=cross(V,S);p+=S*position.x*w+UP*(position.y*2.-1.)*w;' : 'p+=S*position.x*w+D*position.y*1.35;'}a=smoothstep(0.,1.,f)*uGrow*smoothstep(.6,2.5,dist);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader: `uniform vec3 uLight;varying vec2 q;varying float a;void main(){${snow ? 'float r=length(vec2(q.x,q.y*2.-1.));float k=smoothstep(1.,.35,r)*.95;' : 'float k=(1.-abs(q.x))*.2*smoothstep(0.,.4,q.y)*smoothstep(1.,.7,q.y);'}gl_FragColor=vec4(uLight,k*a);}` })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return { m, g, u, n };
   };
-  const rain = mk(small ? 3500 : 8000, false), snow = mk(small ? 3000 : 7000, true);
+  const rain = mk(small ? 5000 : 15000, false), snow = mk(small ? 4500 : 13000, true);
   const boltG = new THREE.BufferGeometry(), bolt = new THREE.Mesh(boltG, new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 16, 22), side: THREE.DoubleSide })); bolt.visible = false; bolt.frustumCulled = false; scene.add(bolt);
   let next = 3, fl = 0;
   return {
@@ -21,7 +21,7 @@ export function makeWeather(scene, small) {
     light(c) { rain.u.uLight.value.copy(c).multiplyScalar(.85); snow.u.uLight.value.copy(c).multiplyScalar(1.15); },
     tick(dt, thunder, city, onStrike) {
       fl = Math.max(0, fl - dt * 3.2); U.uFlash.value = fl * (.6 + .4 * Math.sin(fl * 47)); bolt.visible = fl > .55; if (!thunder) return; next -= dt;
-      if (next < 0 && city) { next = 3.5 + Math.random() * 8; fl = 1; const p = []; const x0 = (Math.random() - .5) * 50, z0 = (Math.random() - .5) * 50, h = rain.u.uTopY.value + 2, g = city.top(x0, z0); const seg = (x, y, z, X, Y, Z, w) => p.push(x - w, y, z, x + w, y, z, X, Y, Z, x, y, z - w, x, y, z + w, X, Y, Z); let x = x0 + 3 * (Math.random() - .5), z = z0 + 3 * (Math.random() - .5), y = h; for (let i = 1; i <= 12; i++) { const Y = h + (g - h) * i / 12, X = i === 12 ? x0 : x0 + (Math.random() - .5) * 2.6, Z = i === 12 ? z0 : z0 + (Math.random() - .5) * 2.6; seg(x, y, z, X, Y, Z, .07); if (Math.random() < .4) seg(X, Y, Z, X + (Math.random() - .5) * 5, Y - 2.4, Z + (Math.random() - .5) * 5, .035); x = X; y = Y; z = Z; } boltG.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); onStrike?.(); }
+      if (next < 0 && city) { next = 3.5 + Math.random() * 8; fl = 1; const p = []; const x0 = (Math.random() - .5) * SIZE * .7, z0 = (Math.random() - .5) * SIZE * .7, h = rain.u.uTopY.value + 2, g = city.top(x0, z0); const seg = (x, y, z, X, Y, Z, w) => p.push(x - w, y, z, x + w, y, z, X, Y, Z, x, y, z - w, x, y, z + w, X, Y, Z); let x = x0 + 3 * (Math.random() - .5), z = z0 + 3 * (Math.random() - .5), y = h; for (let i = 1; i <= 12; i++) { const Y = h + (g - h) * i / 12, X = i === 12 ? x0 : x0 + (Math.random() - .5) * 2.6, Z = i === 12 ? z0 : z0 + (Math.random() - .5) * 2.6; seg(x, y, z, X, Y, Z, .07); if (Math.random() < .4) seg(X, Y, Z, X + (Math.random() - .5) * 5, Y - 2.4, Z + (Math.random() - .5) * 5, .035); x = X; y = Y; z = Z; } boltG.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); onStrike?.(); }
     },
   };
 }

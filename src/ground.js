@@ -23,8 +23,8 @@ const canvas = n => { const c = document.createElement('canvas'); c.width = c.he
 const COL = { yard: '#8a8f6c', paved: '#99958c', grass: '#71853f', park: '#647c3b', wood: '#4c6032', farm: '#978f59', scrub: '#75803f', pitch: '#5b8c3f', court: '#a5634a', sand: '#d3c094', rock: '#8d8a83', parking: '#5a5a5b', plaza: '#b3a998', pool: '#3f93a8', water: '#28505c' };
 const GREEN = /yard|grass|park|wood|farm|scrub|pitch/;
 
-export function paintGround(map, small) {
-  const N = small ? 2048 : 4096, NM = 1024, NL = 1024, R = rng(7);
+export function paintGround(map, small, sat) {
+  const N = small ? 3072 : (navigator.deviceMemory || 8) >= 8 ? 6144 : 4096, NM = 2048, NL = 1536, R = rng(7);
   const col = canvas(N), msk = canvas(NM), lit = canvas(NL), c = col.getContext('2d'), m = msk.getContext('2d', { willReadFrequently: true }), l = lit.getContext('2d');
   for (const [g, n] of [[c, N], [m, NM], [l, NL]]) { g.setTransform(n / SIZE, 0, 0, n / SIZE, n / 2, n / 2); g.lineJoin = g.lineCap = 'round'; }
   const path = polys => { const p = new Path2D(); for (const q of polys) for (const r of [q.outer, ...q.holes]) { r.forEach((v, i) => i ? p.lineTo(v[0], v[1]) : p.moveTo(v[0], v[1])); p.closePath(); } return p; };
@@ -36,6 +36,15 @@ export function paintGround(map, small) {
   const built = map.buildings.reduce((a, b) => a + (b.part ? 0 : Math.min(area(b.outer), 300)), 0) / (SIZE * SIZE), urban = built > .22;
   c.fillStyle = urban ? COL.paved : built > .02 ? COL.yard : COL.grass; all(c); m.fillStyle = urban ? '#000' : '#00f'; all(m);
 
+  // satellite colour decides what is green and what is paved, down to single gardens
+  const veg = i => { const r = sat.d[i * 3], g = sat.d[i * 3 + 1], b = sat.d[i * 3 + 2]; return Math.min(1, Math.max(0, ((2 * g - r - b) / (r + g + b + 1) - .015) * 9 + Math.max(0, 70 - (r + g + b) / 3) * .006)); };
+  if (sat) { // sharpen the 10 m pixels into believable edges: interpolate, add grain, then threshold
+    const n = SIZE * 10, sn = sat.n, vv = new Float32Array(sn * sn), lv = new Float32Array(sn * sn); for (let i = 0; i < sn * sn; i++) { vv[i] = veg(i); lv[i] = Math.min(1.2, Math.max(.7, (sat.d[i * 3] + sat.d[i * 3 + 1] + sat.d[i * 3 + 2]) / 3 / 95)); }
+    const gr = Array.from({ length: 2 }, (_, k) => { const m = [60, 240][k], a = new Float32Array((m + 1) ** 2).map(() => R()); return (x, y) => { x *= m; y *= m; const i = x | 0, j = y | 0, u = x - i, v = y - j, w = m + 1; return (a[j * w + i] * (1 - u) + a[j * w + i + 1] * u) * (1 - v) + (a[(j + 1) * w + i] * (1 - u) + a[(j + 1) * w + i + 1] * u) * v; }; });
+    const bi = (a, x, y) => { x = Math.min(sn - 1.001, Math.max(0, x * sn - .5)); y = Math.min(sn - 1.001, Math.max(0, y * sn - .5)); const i = x | 0, j = y | 0, u = x - i, v = y - j; return (a[j * sn + i] * (1 - u) + a[j * sn + i + 1] * u) * (1 - v) + (a[(j + 1) * sn + i] * (1 - u) + a[(j + 1) * sn + i + 1] * u) * v; };
+    const cv = canvas(n), x = cv.getContext('2d'), im = x.createImageData(n, n), mv = canvas(n), y = mv.getContext('2d'), mm = y.createImageData(n, n), mix = (a, b, t) => a + (b - a) * t;
+    for (let i = 0; i < n * n; i++) { const X = (i % n + .5) / n, Y = ((i / n | 0) + .5) / n, L = bi(lv, X, Y), q = gr[0](X, Y) * .5 + gr[1](X, Y) * .5, e = bi(vv, X, Y) + (q - .5) * .75, v = Math.min(1, Math.max(0, (e - .3) / .1)), d = .8 + .4 * q, o = i * 4; im.data[o] = mix(138 * L, 100 * d, v); im.data[o + 1] = mix(132 * L, 114 * d, v); im.data[o + 2] = mix(121 * L, 62 * d, v); im.data[o + 3] = 255; mm.data[o + 2] = v > .5 ? 255 : 0; mm.data[o + 3] = 255; }
+    x.putImageData(im, 0, 0); y.putImageData(mm, 0, 0); c.imageSmoothingQuality = 'high'; c.drawImage(cv, -HALF, -HALF, SIZE, SIZE); m.drawImage(mv, -HALF, -HALF, SIZE, SIZE); }
   // open sea: flood from the right-hand side of the coastline
   if (map.coast.length) {
     const n = 512, s = n / SIZE, g = new Uint8Array(n * n), q = [], put = (x, z, v) => { const i = Math.floor((x + HALF) * s), j = Math.floor((z + HALF) * s); if (i >= 0 && j >= 0 && i < n && j < n && !g[j * n + i]) { g[j * n + i] = v; if (v < 3) q.push(j * n + i); } };
@@ -46,15 +55,15 @@ export function paintGround(map, small) {
   }
   const areas = map.areas.map(a => ({ ...a, s: a.polys.reduce((t, p) => t + area(p.outer), 0) })).sort((a, b) => b.s - a.s), wet = a => a.cls === 'water' || a.cls === 'pool';
   for (const a of [...areas.filter(a => !wet(a)), ...areas.filter(wet)]) {
-    if (a.cls === 'yard' && urban) continue;
-    const p = path(a.polys); fill(c, p, COL[a.cls]); fill(m, p, wet(a) ? '#f00' : GREEN.test(a.cls) ? '#00f' : '#000');
+    if ((a.cls === 'yard' || a.cls === 'paved') && (urban || sat)) continue; const soft = sat && /grass|park|wood|scrub|farm/.test(a.cls); if (soft) c.globalAlpha = .62;
+    const p = path(a.polys); fill(c, p, COL[a.cls]); c.globalAlpha = 1; fill(m, p, wet(a) ? '#f00' : GREEN.test(a.cls) ? '#00f' : '#000');
     if (wet(a)) { stroke(c, p, .06, '#b7b0a2'); }
     if (a.cls === 'pitch') { c.save(); c.clip(p, 'evenodd'); const o = longest(a.polys[0].outer); c.translate(o.x, o.z); c.rotate(o.a); c.fillStyle = 'rgba(255,255,255,.07)'; for (let i = -20; i < 20; i += 2) c.fillRect(i * .6, -20, .6, 40); c.restore(); stroke(c, p, .05, 'rgba(255,255,255,.8)'); }
     if (a.cls === 'farm') { c.save(); c.clip(p, 'evenodd'); const o = longest(a.polys[0].outer); c.translate(o.x, o.z); c.rotate(o.a); c.fillStyle = 'rgba(70,62,25,.22)'; for (let i = -100; i < 100; i++) c.fillRect(-90, i * .35, 180, .13); c.restore(); }
   }
   for (const s of map.streams) { const p = line(s.pts); stroke(c, p, s.w + .1, '#8d8a72'); stroke(c, p, s.w, COL.water); stroke(m, p, s.w, '#f00'); }
   // soft mottling so nothing reads as a flat fill
-  for (let i = 0; i < 2600; i++) { const x = (R() - .5) * SIZE, z = (R() - .5) * SIZE, r = .3 + R() * 2.2, g = c.createRadialGradient(x, z, 0, x, z, r), k = R() > .5 ? '255,250,225' : '30,32,15'; g.addColorStop(0, `rgba(${k},.055)`); g.addColorStop(1, `rgba(${k},0)`); c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r); }
+  for (let i = 0; i < 6500; i++) { const x = (R() - .5) * SIZE, z = (R() - .5) * SIZE, r = .3 + R() * 2.2, g = c.createRadialGradient(x, z, 0, x, z, r), k = R() > .5 ? '255,250,225' : '30,32,15'; g.addColorStop(0, `rgba(${k},.055)`); g.addColorStop(1, `rgba(${k},0)`); c.fillStyle = g; c.fillRect(x - r, z - r, 2 * r, 2 * r); }
 
   // roads
   const roads = map.roads.filter(r => r.w > 0), big = roads.filter(r => DRIVE.test(r.cls)), serv = roads.filter(r => /service|track|construction/.test(r.cls)), foot = roads.filter(r => !big.includes(r) && !serv.includes(r));
@@ -65,6 +74,8 @@ export function paintGround(map, small) {
   for (const r of big) { stroke(c, P.get(r), r.w + .07, '#807c75'); }
   for (const r of big) { stroke(c, P.get(r), r.w, '#474849'); stroke(m, P.get(r), r.w, '#0f0'); }
   for (const r of big) if (r.w > .62) { c.setLineDash([.3, .45]); c.lineCap = 'butt'; stroke(c, P.get(r), .022, 'rgba(255,255,255,.75)'); if (r.w > 1.2) { c.setLineDash([]); for (const s of [-1, 1]) stroke(c, line(offset(r.pts, s * (r.w / 2 - .06))), .018, 'rgba(255,255,255,.55)'); } c.setLineDash([]); c.lineCap = 'round'; }
+  for (const q of map.crossings || []) { let b = null; for (const r of big) for (let i = 0; i + 1 < r.pts.length; i++) { const [p, e] = [r.pts[i], r.pts[i + 1]], dx = e[0] - p[0], dz = e[1] - p[1], L2 = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((q[0] - p[0]) * dx + (q[1] - p[1]) * dz) / L2)), d = Math.hypot(p[0] + dx * t - q[0], p[1] + dz * t - q[1]); if (d < .5 && (!b || d < b.d)) b = { d, w: r.w, a: Math.atan2(dz, dx) }; }
+    if (b) { c.save(); c.translate(q[0], q[1]); c.rotate(b.a); c.fillStyle = 'rgba(240,238,230,.92)'; for (let y = -b.w / 2 + .05; y < b.w / 2 - .05; y += .1) c.fillRect(-.17, y, .34, .05); c.restore(); } }
   for (const r of map.rails) { const p = line(r.pts); if (!r.tram) { stroke(c, p, .42, '#7b7166'); stroke(m, p, .42, '#000'); c.setLineDash([.03, .04]); c.lineCap = 'butt'; stroke(c, p, .26, '#54463a'); c.setLineDash([]); c.lineCap = 'round'; } for (const s of [-1, 1]) stroke(c, line(offset(r.pts, s * .075)), .018, '#b9b6b0'); }
 
   // contact shade around buildings
@@ -87,7 +98,8 @@ export function paintGround(map, small) {
 
   const mask = m.getImageData(0, 0, NM, NM).data, tex = (cv, srgb) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const maskAt = (x, z) => { const i = ((x + HALF) / SIZE * NM) | 0, j = ((z + HALF) / SIZE * NM) | 0; if (i < 0 || j < 0 || i >= NM || j >= NM) return 'x'; const o = (j * NM + i) * 4; return mask[o] > 100 ? 'w' : mask[o + 1] > 100 ? 'r' : mask[o + 2] > 100 ? 'g' : 'p'; };
-  return { col: tex(col, true), msk: tex(msk), lit: tex(lit), maskAt, lamps, urban, built };
+  const satAt = sat && ((x, z) => { const i = Math.floor((x / SIZE + .5) * sat.n), j = Math.floor((z / SIZE + .5) * sat.n); if (i < 0 || j < 0 || i >= sat.n || j >= sat.n) return null; const o = (j * sat.n + i) * 3; return [sat.d[o], sat.d[o + 1], sat.d[o + 2]]; });
+  return { satAt, col: tex(col, true), msk: tex(msk), lit: tex(lit), maskAt, lamps, urban, built };
 }
 function longest(r) { let b = { L: 0, a: 0 }; for (let i = 0; i + 1 < r.length; i++) { const L = Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); if (L > b.L) b = { L, a: Math.atan2(r[i + 1][1] - r[i][1], r[i + 1][0] - r[i][0]), x: r[i][0], z: r[i][1] }; } return b; }
 export function offset(pts, d) { return pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / L * d, p[1] + (b[0] - a[0]) / L * d]; }); }
@@ -96,7 +108,7 @@ export function paintBlueprint(map, title, sub, coords) {
   const W = 2048, cv = document.createElement('canvas'); cv.width = W; cv.height = 1536; const c = cv.getContext('2d');
   c.fillStyle = '#e9e1cd'; c.fillRect(0, 0, W, 1536); const R = rng(3); for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${R() > .5 ? '255,255,250' : '120,95,50'},.03)`; c.beginPath(); c.arc(R() * W, R() * 1536, R() * 90, 0, 7); c.fill(); }
   c.strokeStyle = 'rgba(40,60,95,.75)'; c.lineWidth = 3; c.strokeRect(40, 40, W - 80, 1456); c.lineWidth = 1; c.strokeRect(54, 54, W - 108, 1428);
-  c.save(); c.beginPath(); c.rect(54, 54, W - 108, 1428); c.clip(); c.translate(W / 2, 768); c.scale(29, 29); c.lineWidth = .045;
+  c.save(); c.beginPath(); c.rect(54, 54, W - 108, 1428); c.clip(); c.translate(W / 2, 768); c.scale(29 * 70 / SIZE, 29 * 70 / SIZE); c.lineWidth = .07;
   c.strokeStyle = 'rgba(40,60,95,.55)'; for (const b of map.buildings) { c.beginPath(); b.outer.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke(); }
   c.strokeStyle = 'rgba(40,60,95,.4)'; for (const r of map.roads) if (r.w) for (const s of [-1, 1]) { c.beginPath(); offset(r.pts, s * r.w / 2).forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke(); } c.restore();
   c.fillStyle = '#e9e1cd'; c.fillRect(W - 700, 1310, 646, 172); c.strokeRect(W - 700, 1310, 646, 172); c.fillStyle = '#28405f'; c.font = '44px Marcellus, serif'; c.fillText(title.slice(0, 26), W - 672, 1372); c.font = '24px "Familjen Grotesk", sans-serif'; c.fillText(sub.slice(0, 46), W - 672, 1412); c.fillText(`Scale 1:1000    ${coords}`, W - 672, 1450);

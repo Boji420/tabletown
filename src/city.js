@@ -1,6 +1,6 @@
 // Turns map data into the physical model: slab, buildings, trees, lamps, cars.
 import * as THREE from 'three';
-import { SIZE, HALF, DRIVE, inside, sampler } from './data.js';
+import { SIZE, HALF, K, DESK, DRIVE, inside, sampler } from './data.js';
 import { paintGround, clipLine, along, rng } from './ground.js';
 import { U, patch, GROW, depthMat } from './shade.js';
 import { geo, tex as TX, assetMat, treeMaterials, instances } from './assets.js';
@@ -38,33 +38,38 @@ function buildBuildings(map, at, ctx, onHeight) {
   const quad = (a, b, c, d, col, type, up) => { tri(a, b, c, col, type, up); tri(a, c, d, col, type, up); };
   const cap = (outer, holes, y, col, type) => { const V = (r) => r.map(p => new THREE.Vector2(p[0], p[1])); let t; try { t = THREE.ShapeUtils.triangulateShape(V(outer), holes.map(V)); } catch { return; } const all = [outer, ...holes].flat(); for (const f of t) tri(...f.map(i => [all[i][0], y, all[i][1]]), col, type, true); };
   const wall = (r, y0, y1, col, type) => { for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .004) continue; const n = [(b[1] - a[1]) / L, 0, -(b[0] - a[0]) / L];
-    const cut = type >= 10 && ((Math.abs(a[0]) > HALF - .012 && Math.abs(a[0] - b[0]) < .001) || (Math.abs(a[1]) > HALF - .012 && Math.abs(a[1] - b[1]) < .001)), T = cut ? 3 : type, h = (y1 - y0) * 10, l = L * 10, v = [[a, y0, 0, 0], [a, y1, 0, h], [b, y1, l, h], [b, y0, l, 0]]; for (const k of [0, 1, 2, 0, 2, 3]) vert(v[k][0][0], v[k][1], v[k][0][1], n, col, v[k][2], v[k][3], T, l, h); } };
+    const shop = type >= 10 && cur.shop ? .25 : 0; const cut = type >= 10 && ((Math.abs(a[0]) > HALF - .012 && Math.abs(a[0] - b[0]) < .001) || (Math.abs(a[1]) > HALF - .012 && Math.abs(a[1] - b[1]) < .001)), T = cut ? 3 : type + shop, h = (y1 - y0) * 10, l = L * 10, v = [[a, y0, 0, 0], [a, y1, 0, h], [b, y1, l, h], [b, y0, l, 0]]; for (const k of [0, 1, 2, 0, 2, 3]) vert(v[k][0][0], v[k][1], v[k][0][1], n, col, v[k][2], v[k][3], T, l, h); } };
   const box = (x, z, y0, y1, w, d, a, col, type = 6) => { const c = Math.cos(a), s = Math.sin(a), r = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([p, q]) => [x + p * c - q * s, z + p * s + q * c]); wall(r, y0, y1, col, type); cap(r, [], y1, col, 4); };
 
   const naves = map.buildings.filter(b => !b.part && /church|cathedral|chapel|basilica|mosque|temple/.test(b.kind)), parts = map.buildings.filter(b => b.part), bb = r => r.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
   const pc = parts.map(b => { const o = bb(b.outer); return [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2]; });
+  const known = map.buildings.filter(b => b.h > 8 && b.kind === 'apartments').map(b => [b.outer[0][0], b.outer[0][1], b.h]), east = ctx.lon > 11.5 && ctx.lon < 42 && ctx.lat > 35 && ctx.lat < 60;
+  // most maps lack heights: read the block type from its footprint, then lean on blocks nearby whose height is known
+  const blockHeight = (x, z, m2, r, seed) => { const o = obb(r), a = Math.min(o.a1 - o.a0, o.b1 - o.b0) * 10, L = Math.max(o.a1 - o.a0, o.b1 - o.b0) * 10; let f = m2 < 170 ? 3 + seed * 1.5 : m2 < 300 ? 4.5 + seed * 2.5 : L / a < 1.7 && m2 < 620 ? 8 + seed * 5 : 5.5 + seed * 3; if (!east) f *= ctx.urban ? 1 : .7; let w = 1, s = f * 3; for (const k of known) { const d = Math.hypot(k[0] - x, k[1] - z); if (d < 14) { const q = 1.6 / (1 + d * d * .06); w += q; s += Math.min(k[2], m2 < 300 ? 21 : 45) * q; } } return s / w; };
+  const shops = {}; for (const p of map.pois) if (p.kind) (shops[Math.round(p.p[0] / 2) + ',' + Math.round(p.p[1] / 2)] ??= []).push(p.p); const hasShop = (B, r) => { for (let i = Math.round(B[0] / 2) - 1; i <= Math.round(B[2] / 2) + 1; i++) for (let j = Math.round(B[1] / 2) - 1; j <= Math.round(B[3] / 2) + 1; j++) for (const p of shops[i + ',' + j] || []) if (inside(p, r) || r.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < .7)) return true; return false; };
+  const size = r => Math.abs(shoe(r)) * 100, mid = (lo, hi, d) => { const v = map.buildings.filter(b => b.h > 3 && !b.part && b.kind !== 'apartments').filter(b => { const s = size(b.outer); return s >= lo && s < hi; }).map(b => b.h).sort((a, b) => a - b); return v.length > 14 ? v[v.length >> 1] : d; }, medS = mid(45, 230, ctx.urban && !east ? 10 : 6.6), medM = mid(230, 700, ctx.urban && !east ? 15 : 10.5), medL = mid(700, 1e9, 13);
   const lvls = map.buildings.map(b => b.h).filter(h => h > 4).sort((a, b) => a - b), med = lvls.length > 12 ? lvls[lvls.length >> 1] : ctx.urban ? 14 : 7.5;
-  const europe = ctx.lon > -12 && ctx.lon < 42 && ctx.lat > 35, done = []; let count = 0;
+  const europe = ctx.lon > -12 && ctx.lon < 42 && ctx.lat > 35, live = map.source === 'overture', done = []; let count = 0;
   for (const b of map.buildings) {
     let outer = clean(b.outer); if (outer.length < 3) continue; if (shoe(outer) < 0) outer.reverse();
     const B = bb(outer); if (B[2] < -HALF || B[0] > HALF || B[3] < -HALF || B[1] > HALF) continue;
     if (!b.part && pc.some(p => p[0] > B[0] && p[0] < B[2] && p[1] > B[1] && p[1] < B[3] && inside(p, outer))) { done.push({ ...b, B, outline: true, cx: (B[0] + B[2]) / 2, cz: (B[1] + B[3]) / 2 }); continue; }
-    const sliced = B[0] < -HALF || B[2] > HALF || B[1] < -HALF || B[3] > HALF;
+    const sat = ctx.satAt?.((B[0] + B[2]) / 2, (B[1] + B[3]) / 2), red = sat ? sat[0] / (sat[2] + 1) : 0; const sliced = b.split || B[0] < -HALF || B[2] > HALF || B[1] < -HALF || B[3] > HALF;
     if (sliced) { outer = clean(clipPoly(outer, HALF)); if (outer.length < 3 || shoe(outer) < .03) continue; }
     const holes = b.holes.map(h => clean(sliced ? clipPoly(h, HALF) : h)).filter(h => h.length > 2 && Math.abs(shoe(h)) > .02).map(h => shoe(h) > 0 ? h.slice().reverse() : h);
     const area = shoe(outer), cx = (B[0] + B[2]) / 2, cz = (B[1] + B[3]) / 2, seed = Math.abs(Math.sin(b.outer[0][0] * 127.1 + b.outer[0][1] * 311.7) * 43758.5453) % 1, R = rng(seed * 1e9 | 0), pick = a => a[R() * a.length | 0], m2 = area * 100;
     const k = (b.part && naves.find(q => inside([cx, cz], q.outer))?.kind) || b.kind || 'yes', shed = /garage|shed|carport|hut|roof|kiosk|service|greenhouse/.test(k), houseK = /house|detached|semi|terrace|bungalow|farm|cabin|villa/.test(k), holy = /church|cathedral|chapel|mosque|temple|basilica/.test(k), work = /industrial|warehouse|retail|commercial|hangar|supermarket/.test(k);
-    let h = b.h; if (!(h > 1)) h = shed || m2 < 28 ? 2.8 : houseK ? 6 + R() * 2.5 : holy ? 16 : work ? 7 + R() * 3 : m2 < 130 ? Math.min(med, 7) * (.85 + R() * .3) : med * (.75 + R() * .45);
+    let h = b.h; const flats = k === 'apartments' || k === 'dormitory'; if (!(h > 1) && flats) h = blockHeight(cx, cz, m2, outer, seed); if (!(h > 1)) h = shed || m2 < 28 ? 2.8 : houseK || (k === 'residential' && m2 < 260) ? 6 + R() * 2.5 : /school|university|hospital|kindergarten|civic|college/.test(k) ? (m2 > 500 ? 12 : 8) + R() * 3 : holy ? 16 : work ? 7 + R() * 3 : m2 < 45 ? 3 : (m2 < 230 ? medS : m2 < 700 ? medM : medL) * (.8 + R() * .4);
     const gs = outer.map(p => at(p[0], p[1])), lo = Math.min(...gs), mean = gs.reduce((a, v) => a + v, 0) / gs.length, y0 = b.minH ? mean + b.minH * .1 : lo - .03, y1 = Math.max(mean + h * .1, y0 + .08);
-    cur = { seed, base: at(cx, cz), dist: Math.hypot(cx, cz) }; count++;
+    cur = { shop: live ? hasShop(B, outer) : seed * 31 % 1 > .5, seed, base: at(cx, cz), dist: Math.hypot(cx, cz) }; count++;
     const small = h < 22 && m2 < 900, wcol = css(b.col, holy ? pick(['#cdbf9f', '#c3b494', '#b9ae98']) : h > 45 ? pick(MODERN) : europe ? pick(WALLS) : R() < .55 ? pick(BRICK) : pick(WALLS)); if (!b.col) wcol.offsetHSL(0, 0, (R() - .5) * .05);
-    let shape = b.shape; if (!shape) shape = shed || work || sliced || holes.length || !small ? 'flat' : holy || houseK ? 'gabled' : (europe ? h < 20 && m2 < 600 : ctx.lat > 25 && h < 10 && m2 < 350) && R() < .85 ? 'gabled' : 'flat';
+    let shape = b.shape; if (!shape) shape = shed || work || sliced || holes.length || !small ? 'flat' : holy || houseK ? 'gabled' : flats && east && h > 13 ? 'flat' : sat && europe && m2 > 60 && m2 < 1100 && h < 17 && red > 1.32 ? 'hipped' : (europe ? h < 20 && m2 < (sat && red < 1.12 ? 130 : 600) : ctx.lat > 25 && h < 10 && m2 < 350) && R() < .85 ? 'gabled' : 'flat';
     if (sliced && shape !== 'flat') shape = 'flat';
-    const east = europe && ctx.lon > 11.5 && ctx.lat < 60, q = R(); // facade tile: 10 stucco, 11 shutters, 12 brick, 13 balcony, 14 office band, 15 curtain wall, 17 panel block
-    const type = (shed && m2 < 60) || (holy && b.part) || (b.part && h - b.minH < 2.5) ? 6 : h > 70 ? (q < .55 ? 15 : q < .85 ? 14 : 12) : h > 32 ? (q < .3 ? 14 : q < .5 ? 15 : q < .75 ? 13 : east ? 17 : 12) : work ? 14 : holy ? 10 : houseK || h < 10 ? (europe ? (q < .5 ? 10 : q < .75 ? 11 : 12) : q < .55 ? 12 : 10) : europe ? (east && h > 20 && q < .6 ? 17 : ctx.lat < 49.5 && q < .55 ? 11 : q < .8 ? 10 : q < .9 ? 13 : 12) : q < .4 ? 12 : q < .65 ? 13 : q < .85 ? 14 : 10;
+    const q = R(); // facade tile: 10 stucco, 11 shutters, 12 brick, 13 balcony, 14 office band, 15 curtain wall, 17 panel block
+    const type = (shed && m2 < 60) || (holy && b.part) || (b.part && h - b.minH < 2.5) ? 6 : h > 70 ? (q < .55 ? 15 : q < .85 ? 14 : 12) : h > 32 ? (q < .3 ? 14 : q < .5 ? 15 : q < .75 ? 13 : east ? 17 : 12) : work ? 14 : holy ? 10 : houseK || h < 10 ? (europe ? (q < (east ? .84 : .5) ? 10 : q < (east ? .94 : .75) ? 11 : 12) : q < .55 ? 12 : 10) : europe ? (east && h > 13 && flats && q < .8 ? 17 : east ? (q < .72 ? 10 : q < .9 ? 13 : 12) : ctx.lat < 49.5 && q < .55 ? 11 : q < .8 ? 10 : q < .9 ? 13 : 12) : q < .4 ? 12 : q < .65 ? 13 : q < .85 ? 14 : 10;
     const BR = ['#9a5140', '#8a4738', '#a8644c', '#7d4a3c', '#b07a5e', '#c2a78a']; if (!b.col && type === 12 && !holy) wcol.set(pick(BR));
-    const tiled = europe && ctx.lat < 53 ? R() < .82 : R() > .75, RT = tiled ? 5 : 8; const o = obb(outer), roofc = css(b.roofCol, pick(tiled ? TILE : SLATE));
-    let top = y1, built = false;
+    const tiled = sat && europe ? red > 1.16 || (m2 < 90 && R() < .6) : europe && ctx.lat < 53 ? R() < .82 : R() > .75, RT = tiled ? 5 : 8; const o = obb(outer), roofc = css(b.roofCol, pick(tiled ? TILE : SLATE)), flatc = css(b.roofCol, pick(FLAT));
+    let top = y1, built = false; if (sat && m2 > 90 && !b.roofCol) { const s = new THREE.Color().setRGB(...sat.map(v => Math.min(1, v * 1.35 / 255)), THREE.SRGBColorSpace), hs = s.getHSL({}); s.setHSL(hs.h, Math.min(hs.h < .09 && red > 1.3 ? .42 : hs.h > .53 && hs.h < .68 && hs.s > .35 ? .5 : .1, hs.s), Math.min(.56, hs.l * .85)); roofc.lerp(s, Math.min(.6, m2 / 700)); flatc.lerp(s, .45); }
     if (/dome|onion|pyramidal|cone|round/.test(shape) && o) {
       const rad = Math.min(o.a1 - o.a0, o.b1 - o.b0) / 2, rh = b.roofH ? b.roofH * .1 : /dome|onion/.test(shape) ? rad : Math.min(rad * .8, (y1 - y0) * .5), e = Math.max(y1 - rh, y0 + .02), gx = outer.reduce((a, p) => a + p[0], 0) / outer.length, gz = outer.reduce((a, p) => a + p[1], 0) / outer.length, n = /pyr|cone/.test(shape) ? 1 : 7;
       wall(outer, y0, e, wcol, type); let pr = outer, py = e; for (let i = 1; i <= n; i++) { const t = i / n * Math.PI / 2, s = n === 1 ? 0 : Math.cos(t), y = e + (y1 - e) * (n === 1 ? 1 : Math.sin(t)), nr = outer.map(p => [gx + (p[0] - gx) * s, gz + (p[1] - gz) * s]); for (let j = 0; j < outer.length; j++) { const q = (j + 1) % outer.length, A = [pr[j][0], py, pr[j][1]], C = [pr[q][0], py, pr[q][1]]; if (s < .01) tri(A, [gx, y, gz], C, roofc, 4, true); else quad(A, [nr[j][0], y, nr[j][1]], [nr[q][0], y, nr[q][1]], C, roofc, 4, true); } pr = nr; py = y; }
@@ -88,7 +93,7 @@ function buildBuildings(map, at, ctx, onHeight) {
     }
     if (!built) {
       wall(outer, y0, y1, wcol, type); for (const q of holes) wall(q, y0, y1, wcol, type);
-      const fc = css(b.roofCol, pick(FLAT)), lip = h > 5 && !holes.length && inset(outer, .035);
+      const fc = flatc, lip = h > 5 && !holes.length && inset(outer, .035);
       if (lip) { const yr = y1 - .07; for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; quad([outer[i][0], y1, outer[i][1]], [outer[j][0], y1, outer[j][1]], [lip[j][0], y1, lip[j][1]], [lip[i][0], y1, lip[i][1]], wcol, 4, true); } wall(lip.slice().reverse(), yr, y1, wcol, 6); cap(lip, [], yr, fc, 4); } else cap(outer, holes, y1, fc, 4);
       if (m2 > 110 && o && h > 5) { const n = Math.min(8, 1 + m2 / 260 | 0), an = -Math.atan2(o.uz, o.ux), yr = y1 - (h > 5 && !holes.length ? .07 : 0); for (let i = 0; i < n; i++) { const s = o.a0 + (o.a1 - o.a0) * (.15 + R() * .7), t = o.b0 + (o.b1 - o.b0) * (.2 + R() * .6), x = s * o.ux - t * o.uz, z = s * o.uz + t * o.ux; if (!inside([x, z], outer) || holes.some(q => inside([x, z], q))) continue; const k = R(); prop(!i && h > 9 ? 'bulkhead' : usa && h > 18 && h < 90 && k < .35 ? 'watertank' : k < .72 ? 'hvac' : k < .86 ? 'antenna' : 'solar', x, yr, z, an + (k > .5 ? Math.PI / 2 : 0), .8 + R() * .35); } }
     }
@@ -109,7 +114,7 @@ const buildingMat = () => patch(new THREE.MeshStandardMaterial({ vertexColors: t
   float grime=fbm(vP.xz*.9+vP.y)*.24;
   if(ty>9.5){
     float ly=ty-10.;float cwT=ly<.5?2.7:ly<1.5?2.95:ly<2.5?2.6:3.25;float n=max(1.,floor(vD.x/cwT+.25)),cw=vD.x/n,fl=max(1.,floor((vD.y-.2)/(ly>3.5&&ly<5.5?3.5:3.1)+.2)),ch=vD.y/fl;vec2 cs=vec2(cw,ch),g=uv/cs,c=floor(g),f=fract(g);
-    float blank=1.-step(1.5,vD.x);float shopf=step(c.y,.5)*step(.42,fract(sd*31.))*step(8.,vD.y)*(1.-step(4.5,ly)*step(ly,5.5));if(shopf>.5)ly=6.;
+    float blank=1.-step(1.5,vD.x);float shopf=step(c.y,.5)*step(.1,vF.w-ty)*step(4.5,vD.y)*(1.-step(4.5,ly)*step(ly,5.5));if(shopf>.5)ly=6.;
     vec2 gx=dFdx(uv)/cs,gy=dFdy(uv)/cs;vec3 k=vec3(f.x,1.-f.y,ly);vec4 a=textureGrad(uFac,k,gx,gy),b=textureGrad(uFan,k,gx,gy);if(blank>.5){a=vec4(1.,1.,1.,0.);b=vec4(.5,.5,1.,0.);b.z=1.;}
     wT=vec3(-vN.z,0.,vN.x);wN=vec3((b.rg*2.-1.)*(1.-far_*.6),0.);wN.z=sqrt(max(.05,1.-dot(wN.xy,wN.xy)));
     vec3 ac=pow(a.rgb,vec3(2.2)),wc=diffuseColor.rgb*(1.-grime*.7)*mix(.72,1.,smoothstep(0.,3.5,uv.y));float streak=1.-.12*vn(vec2(uv.x*1.7,uv.y*.12))*smoothstep(0.,.5,f.y);wc*=streak;
@@ -146,12 +151,12 @@ const groundMat = g => patch(new THREE.MeshStandardMaterial({ map: g.col, roughn
 }, 'gnd');
 
 function slab(at, tex) {
-  const n = 180, g = new THREE.BufferGeometry(), p = [], uv = [], ix = [], W = n + 1;
+  const n = 256, g = new THREE.BufferGeometry(), p = [], uv = [], ix = [], W = n + 1;
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n - .5) * SIZE, z = (j / n - .5) * SIZE; p.push(x, at(x, z), z); uv.push(i / n, j / n); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * W + i; ix.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
   const top = new THREE.Mesh(g, groundMat(tex)); top.receiveShadow = true;
-  const s = [], d = [], si = []; const edge = (f) => { const b = s.length / 3; for (let i = 0; i <= n; i++) { const [x, z] = f((i / n - .5) * SIZE), y = at(x, z); s.push(x, y, z, x, -3, z); d.push(0, y + 3); if (i < n) { const a = b + i * 2; si.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } } };
+  const s = [], d = [], si = []; const edge = (f) => { const b = s.length / 3; for (let i = 0; i <= n; i++) { const [x, z] = f((i / n - .5) * SIZE), y = at(x, z); s.push(x, y, z, x, -3 * K, z); d.push(0, (y + 3 * K) / K); if (i < n) { const a = b + i * 2; si.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } } };
   edge(t => [t, HALF]); edge(t => [-t, -HALF]); edge(t => [HALF, -t]); edge(t => [-HALF, t]);
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); sg.setAttribute('aDep', new THREE.Float32BufferAttribute(d, 1)); sg.setIndex(si); sg.computeVertexNormals();
   const side = new THREE.Mesh(sg, patch(new THREE.MeshStandardMaterial({ roughness: .95 }), { vHead: 'attribute float aDep;varying float vDep;', vBody: 'vDep=aDep;', fHead: 'varying float vDep;', color: `
@@ -163,7 +168,8 @@ function slab(at, tex) {
 function plantTrees(map, tex, at, hg, ctx) {
   const pts = [], R = rng(21), max = ctx.small ? 1100 : 2300, free = (x, z) => Math.abs(x) < HALF - .25 && Math.abs(z) < HALF - .25 && hg(x, z) < 0 && !'wrx'.includes(tex.maskAt(x, z));
   const put = (x, z, s, w = 0) => { if (pts.length < max && free(x, z)) pts.push([x, z, s * (.75 + R() * .5), w]); };
-  for (const p of map.trees) if (Math.abs(p[0]) < HALF - .1 && Math.abs(p[1]) < HALF - .1 && hg(...p) < 0 && pts.length < max) pts.push([p[0], p[1], .75 + R() * .5, 0]);
+  const real = ctx.nature?.trees; if (real) for (let i = 0; i < real.length && pts.length < (ctx.small ? 1700 : 4600); i += 3) { const x = real[i] / 100, z = real[i + 1] / 100, h = real[i + 2] / 100; if (Math.abs(x) < HALF - .15 && Math.abs(z) < HALF - .15 && hg(x, z) < 0 && tex.maskAt(x, z) !== 'w') pts.push([x, z, Math.min(2.4, Math.max(.42, h * 1.12)), 0, 1]); }
+  if (!real || pts.length < 30) { for (const p of map.trees) if (Math.abs(p[0]) < HALF - .1 && Math.abs(p[1]) < HALF - .1 && hg(...p) < 0 && pts.length < max) pts.push([p[0], p[1], .75 + R() * .5, 0]);
   for (const r of map.rows) along(r, .75, (x, z) => put(x, z, 1));
   const have = pts.length, dens = { wood: 1.15, park: .3, scrub: .4, farm: .02, grass: .06, yard: .1 }, jobs = [];
   for (const a of map.areas) { const d = dens[a.cls]; if (!d) continue; for (const p of a.polys) { let x0 = HALF, z0 = HALF, x1 = -HALF, z1 = -HALF; for (const v of p.outer) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); z0 = Math.min(z0, v[1]); z1 = Math.max(z1, v[1]); } x0 = Math.max(x0, -HALF); z0 = Math.max(z0, -HALF); x1 = Math.min(x1, HALF); z1 = Math.min(z1, HALF); if (x1 > x0 && z1 > z0) jobs.push({ p, x0, z0, x1, z1, n: (x1 - x0) * (z1 - z0) * d, wood: a.cls === 'wood' }); } }
@@ -171,10 +177,11 @@ function plantTrees(map, tex, at, hg, ctx) {
   for (const j of jobs) for (let i = 0; i < j.n * k; i++) { const x = j.x0 + R() * (j.x1 - j.x0), z = j.z0 + R() * (j.z1 - j.z0); if (inside([x, z], j.p.outer) && !j.p.holes.some(h => inside([x, z], h))) put(x, z, j.wood ? 1.15 : .95, j.wood ? 1 : 0); }
   if (!tex.urban) for (let i = 0; i < 700 * (tot ? .5 : 1); i++) put((R() - .5) * SIZE, (R() - .5) * SIZE, .8);
   if (tex.urban && have < 60) for (const r of map.roads) if (/residential|tertiary|secondary|primary/.test(r.cls) && R() < .55) for (const s of [-1, 1]) along(r.pts, 1.1, (x, z, ux, uz) => put(x - uz * (r.w / 2 + .17) * s, z + ux * (r.w / 2 + .17) * s, .6), .5);
+  }
   const north = ctx.lat >= 0, mo = (new Date(ctx.now).getUTCMonth() + (north ? 0 : 6)) % 12, ab = Math.abs(ctx.lat), winter = ab > 34 && (mo === 11 || mo < 2 || (ab > 45 && mo === 2)), fall = ab > 34 && (mo === 9 || mo === 10), spring = ab > 34 && (mo === 3 || mo === 4);
-  const leafy = (kind, v) => { const c = new THREE.Color(); if (kind === 'tree_fir') return c.setHSL(.36 + v * .05, .32, .2 + v * .07); if (kind === 'tree_cypress') return c.setHSL(.3 + v * .04, .35, .19 + v * .05); if (kind === 'tree_palm') return c.setHSL(.24 + v * .05, .42, .3 + v * .06); if (/bare/.test(kind)) return c.setHSL(.075, .2, .13 + v * .06); if (fall) return c.setHSL(.03 + v * .12, .68, .4 + v * .06); return c.setHSL((spring ? .21 : .235) + v * .06, .46, (spring ? .37 : .29) + v * .09); };
-  const med = ab > 30 && ab < 44, trop = ab < 26, bare = winter ? '_bare' : '', by = {};
-  for (const p of pts) { const r = R(), k = trop ? (r < .4 ? 'tree_palm' : r < .75 ? 'tree_round' : 'tree_tall') : med ? (r < .1 ? 'tree_cypress' : r < .14 ? 'tree_palm' : r < .24 ? 'tree_fir' : r < .65 ? 'tree_round' + bare : 'tree_tall' + bare) : r < (ab > 55 ? .55 : p[3] ? .35 : .12) ? 'tree_fir' : r < .62 ? 'tree_round' + bare : 'tree_tall' + bare; (by[k] ??= []).push({ x: p[0], y: at(p[0], p[1]) - .02, z: p[1], a: R() * 6.3, s: p[2] * (k === 'tree_fir' ? .85 : .95), sy: p[2] * (.85 + R() * .3), c: leafy(k, R()) }); }
+  const leafy = (kind, v) => { const c = new THREE.Color(); if (kind === 'tree_fir') return c.setHSL(.3 + v * .04, .34, .15 + v * .06); if (kind === 'tree_cypress') return c.setHSL(.27 + v * .04, .36, .16 + v * .05); if (kind === 'tree_palm') return c.setHSL(.24 + v * .05, .42, .3 + v * .06); if (/bare/.test(kind)) return c.setHSL(.075, .2, .13 + v * .06); if (fall) return c.setHSL(.03 + v * .12, .68, .4 + v * .06); return c.setHSL((spring ? .21 : .235) + v * .06, .46, (spring ? .37 : .29) + v * .09); };
+  const med = ab > 30 && ab < (ctx.lon > -10 && ctx.lon < 16 ? 44 : 40), trop = ab < 26, bare = winter ? '_bare' : '', by = {};
+  for (const p of pts) { const r = R(), k = trop ? (r < .4 ? 'tree_palm' : r < .75 ? 'tree_round' : 'tree_tall') : med ? (r < .1 ? 'tree_cypress' : r < (ab < 38 ? .16 : .11) ? 'tree_palm' : r < .24 ? 'tree_fir' : r < .65 ? 'tree_round' + bare : 'tree_tall' + bare) : r < (ab > 55 ? .55 : p[3] ? .35 : .12) ? 'tree_fir' : r < .62 ? 'tree_round' + bare : 'tree_tall' + bare; (by[k] ??= []).push({ x: p[0], y: at(p[0], p[1]) - .02, z: p[1], a: R() * 6.3, s: p[4] ? p[2] / geo[k].boundingBox.max.y * (.9 + R() * .3) : p[2] * (k === 'tree_fir' ? .85 : .95), sy: p[4] ? p[2] / geo[k].boundingBox.max.y : p[2] * (.85 + R() * .3), c: leafy(k, R()) }); }
   const T = treeMaterials(); return Object.entries(by).map(([k, l]) => instances(k, l, T.m, T.d));
 }
 
@@ -183,10 +190,10 @@ const LEFT = /^(gb|ie|au|nz|jp|in|za|th|my|sg|hk|id|ke|cy|mt|lk|pk|bd|np|jm|tz|u
 function traffic(map, at, hg, tex, ctx) {
   const R = rng(5), side = LEFT.test(ctx.cc || '') ? -1 : 1, runs = []; const ends = new Map(), key = p => Math.round(p[0] * 40) + ',' + Math.round(p[1] * 40);
   for (const r of map.roads) if (DRIVE.test(r.cls)) for (const pts of clipLine(r.pts)) { let L = 0; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); if (L < .5) continue; const q = { pts, cum, L, r }; runs.push(q); pts.forEach((p, i) => { const k = key(p); ends.has(k) || ends.set(k, []); ends.get(k).push([q, cum[i]]); }); }
-  const total = runs.reduce((a, r) => a + r.L, 0), n = Math.min(ctx.small ? 60 : 130, total / 7 | 0), dm = new THREE.Object3D(), mat = assetMat('car', { snow: .5 }), taxi = { us: '#e0a21a', gb: '#15161a', jp: '#1d2b22', in: '#d9b21e', de: '#e3dcc4', es: '#f0f0ee' }[ctx.cc];
+  const total = runs.reduce((a, r) => a + r.L, 0), n = Math.min(ctx.small ? 80 : 230, total / 8 | 0), dm = new THREE.Object3D(), mat = assetMat('car', { snow: .5 }), taxi = { us: '#e0a21a', gb: '#15161a', jp: '#1d2b22', in: '#d9b21e', de: '#e3dcc4', es: '#f0f0ee' }[ctx.cc];
   // parked
-  const park = []; for (const r of map.roads) if (/residential|living|unclassified|tertiary/.test(r.cls) && r.w >= .55) for (const s of [-1, 1]) along(r.pts, .62, (x, z, ux, uz) => { const o = r.w / 2 - .13, X = x - uz * o * s, Z = z + ux * o * s; if (R() < .42 && park.length < (ctx.small ? 260 : 520) && Math.abs(X) < HALF - .3 && Math.abs(Z) < HALF - .3 && hg(X, Z) < 0) park.push([X, Z, Math.atan2(ux, uz) + (R() < .5 ? Math.PI : 0)]); }, .9);
-  for (const a of map.areas) if (a.cls === 'parking') for (const p of a.polys) { const e = p.outer, o = obb(e); if (!o) continue; for (let t = o.b0 + .28, k = 0; t < o.b1 - .2; t += k++ % 2 ? .55 : 1.15) for (let s = o.a0 + .15; s < o.a1 - .1; s += .27) { const x = s * o.ux - t * o.uz, z = s * o.uz + t * o.ux; if (R() < .55 && park.length < (ctx.small ? 400 : 800) && inside([x, z], e) && Math.abs(x) < HALF - .3 && Math.abs(z) < HALF - .3 && hg(x, z) < 0) park.push([x, z, Math.atan2(-o.uz, o.ux)]); } }
+  const park = []; for (const r of map.roads) if (/residential|living|unclassified|tertiary/.test(r.cls) && r.w >= .55) for (const s of [-1, 1]) along(r.pts, .62, (x, z, ux, uz) => { const o = r.w / 2 - .13, X = x - uz * o * s, Z = z + ux * o * s; if (R() < .42 && park.length < (ctx.small ? 320 : 850) && Math.abs(X) < HALF - .3 && Math.abs(Z) < HALF - .3 && hg(X, Z) < 0) park.push([X, Z, Math.atan2(ux, uz) + (R() < .5 ? Math.PI : 0)]); }, .9);
+  for (const a of map.areas) if (a.cls === 'parking') for (const p of a.polys) { const e = p.outer, o = obb(e); if (!o) continue; for (let t = o.b0 + .28, k = 0; t < o.b1 - .2; t += k++ % 2 ? .55 : 1.15) for (let s = o.a0 + .15; s < o.a1 - .1; s += .27) { const x = s * o.ux - t * o.uz, z = s * o.uz + t * o.ux; if (R() < .55 && park.length < (ctx.small ? 450 : 1250) && inside([x, z], e) && Math.abs(x) < HALF - .3 && Math.abs(z) < HALF - .3 && hg(x, z) < 0) park.push([x, z, Math.atan2(-o.uz, o.ux)]); } }
   const kinds = ['car_sedan', 'car_hatch', 'car_suv', 'car_van'], pickCar = r => r < .34 ? 0 : r < .67 ? 1 : r < .92 ? 2 : 3, stand = [[], [], [], []];
   for (const p of park) { const k = pickCar(R()); stand[k].push({ x: p[0], y: at(p[0], p[1]), z: p[1], a: p[2], c: PAINT[R() * PAINT.length | 0] }); }
   const pm = assetMat('park', { grow: 'rise', body: '#define PARKED\n', emit: 'if(ptl>2.5&&ptl<4.5)totalEmissiveRadiance*=.0;' }), still = stand.map((l, i) => instances(kinds[i], l, pm)).filter(Boolean);
@@ -204,24 +211,24 @@ function traffic(map, at, hg, tex, ctx) {
 
 function moor(map, tex, hg, ctx) { // boats wherever there is open water
   const R = rng(77), out = { sailboat: [], motorboat: [], barge: [] }, clear = (x, z, r) => { for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; if (tex.maskAt(x + Math.cos(a) * r, z + Math.sin(a) * r) !== 'w') return false; } return tex.maskAt(x, z) === 'w' && hg(x, z) < 0; }, all = [];
-  for (let i = 0; i < 1500 && all.length < 26; i++) { const x = (R() - .5) * (SIZE - 4), z = (R() - .5) * (SIZE - 4), big = clear(x, z, 2.3), k = big && !map.coast.length && all.length < 3 ? 'barge' : R() < .5 && clear(x, z, .9) ? 'sailboat' : 'motorboat'; if (!clear(x, z, k === 'barge' ? 2.3 : .6) || all.some(p => Math.hypot(p[0] - x, p[1] - z) < (k === 'barge' ? 7 : 1.8))) continue;
+  for (let i = 0; i < 4000 && all.length < 40; i++) { const x = (R() - .5) * (SIZE - 4), z = (R() - .5) * (SIZE - 4), big = clear(x, z, 2.3), k = big && !map.coast.length && all.length < 3 ? 'barge' : R() < .5 && clear(x, z, .9) ? 'sailboat' : 'motorboat'; if (!clear(x, z, k === 'barge' ? 2.3 : .6) || all.some(p => Math.hypot(p[0] - x, p[1] - z) < (k === 'barge' ? 7 : 1.8))) continue;
     let a = R() * 6.3; if (k === 'barge') { let best = 0; for (let j = 0; j < 12; j++) { const t = j * Math.PI / 12; let L = 0; for (const s of [-1, 1]) for (let d = .5; d < 9; d += .5) { if (tex.maskAt(x + Math.sin(t) * d * s, z + Math.cos(t) * d * s) !== 'w') break; L++; } if (L > best) { best = L; a = t; } } }
     all.push([x, z]); out[k].push({ x, z, a, s: k === 'barge' ? .85 : 1, c: k === 'barge' ? ['#28384a', '#5b2a22', '#24473c'][R() * 3 | 0] : ['#f4f3ef', '#f4f3ef', '#1f3a5a', '#7d2a22'][R() * 4 | 0] }); }
   return out;
 }
 
 export function buildCity(map, terrain, ctx) {
-  const at = sampler(terrain), tex = paintGround(map, ctx.small), group = new THREE.Group(), G = 700, H = new Float32Array(G * G).fill(-1), s = G / SIZE;
+  const at = sampler(terrain), tex = paintGround(map, ctx.small, ctx.nature?.sat), group = new THREE.Group(), G = 1200, H = new Float32Array(G * G).fill(-1), s = G / SIZE;
   const hg = (x, z) => { const i = (x + HALF) * s | 0, j = (z + HALF) * s | 0; return x < -HALF || z < -HALF || i >= G || j >= G ? -1 : H[j * G + i]; };
-  const b = buildBuildings(map, at, ctx, (r, B, top) => { const i0 = Math.max(0, (B[0] + HALF) * s | 0), i1 = Math.min(G - 1, (B[2] + HALF) * s | 0), j0 = Math.max(0, (B[1] + HALF) * s | 0), j1 = Math.min(G - 1, (B[3] + HALF) * s | 0); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * G + i; if (H[k] < top && inside([(i + .5) / s - HALF, (j + .5) / s - HALF], r)) H[k] = top; } });
+  const b = buildBuildings(map, at, { ...ctx, urban: tex.urban, satAt: tex.satAt }, (r, B, top) => { const i0 = Math.max(0, (B[0] + HALF) * s | 0), i1 = Math.min(G - 1, (B[2] + HALF) * s | 0), j0 = Math.max(0, (B[1] + HALF) * s | 0), j1 = Math.min(G - 1, (B[3] + HALF) * s | 0); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * G + i; if (H[k] < top && inside([(i + .5) / s - HALF, (j + .5) / s - HALF], r)) H[k] = top; } });
   const mesh = new THREE.Mesh(b.geo, buildingMat()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.customDepthMaterial = depthMat(VH, VB, 'bd'); mesh.customDepthMaterial.side = THREE.DoubleSide;
   const cars = traffic(map, at, hg, tex, ctx), trees = plantTrees(map, tex, at, hg, ctx);
   group.add(...slab(at, tex), mesh, ...trees, ...cars.meshes);
   const lamps = [[], []], old = tex.urban && ctx.lon > -12 && ctx.lon < 42 && ctx.lat > 35; tex.lamps.forEach(([x, z, dx, dz, w], i) => lamps[old && w < .75 ? 1 : 0].push({ x, y: at(x, z), z, a: Math.atan2(dx, dz) }));
   const lm = assetMat('lamp', { grow: 'rise' }), pm = assetMat('roof', { grow: 'late' }), by = {}; for (const p of b.props) (by[p.n] ??= []).push(p); if (ctx.small) for (const k in by) by[k] = by[k].slice(0, 260);
   const boats = moor(map, tex, hg, ctx), bm = assetMat('boat', { grow: 'rise', body: 'transformed.y+=.012*sin(uTime*1.4+instanceMatrix[3].x*3.)+.03*position.z*sin(uTime*1.1+instanceMatrix[3].z*2.);' });
-  for (const m of [instances('lamppost', lamps[0], lm), instances('lantern', lamps[1], lm), ...Object.entries(by).map(([k, l]) => instances(k, l.slice(0, 1400), pm)), ...Object.entries(boats).map(([k, l]) => instances(k, l.map(q => ({ ...q, y: at(q.x, q.z) - .02 })), bm))]) if (m) group.add(m);
-  const top = (x, z) => Math.max(Math.abs(x) <= HALF && Math.abs(z) <= HALF ? at(x, z) : -5.2, hg(x, z));
-  return { group, at, top, count: b.count, list: b.list, trees: trees.reduce((a, t) => a + t.count, 0), update: cars.update, relief: terrain.max,
+  for (const m of [instances('lamppost', lamps[0], lm), instances('lantern', lamps[1], lm), ...Object.entries(by).map(([k, l]) => instances(k, l.slice(0, 2600), pm)), ...Object.entries(boats).map(([k, l]) => instances(k, l.map(q => ({ ...q, y: at(q.x, q.z) - .02 })), bm))]) if (m) group.add(m);
+  const top = (x, z) => Math.max(Math.abs(x) <= HALF && Math.abs(z) <= HALF ? at(x, z) : DESK, hg(x, z));
+  return { group, at, top, count: b.count, list: b.list, lighten() { group.traverse(o => { if (o.isInstancedMesh && !o.customDepthMaterial) o.castShadow = false; }); }, trees: trees.reduce((a, t) => a + t.count, 0), update: cars.update, relief: terrain.max,
     dispose() { group.traverse(o => { if (o.isMesh) { if (!o.isInstancedMesh) o.geometry.dispose(); o.material.dispose(); o.dispose?.(); } }); tex.col.dispose(); tex.msk.dispose(); tex.lit.dispose(); } };
 }

@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { U, patch, NOISE } from './shade.js';
 import { geo, assetMat } from './assets.js';
-export const DESK = -5.2;
-export const PROPS = [{ x: 58, z: -20, r: 4.4, top: 4.6 }, { x: -57, z: -34, r: 2, top: 36 }];
+import { K } from './data.js';
+const DESK = -5.2; // laid out at 1:1 for a 70 unit slab, the whole group is scaled by K
+export const PROPS = [{ x: 58, z: -20, r: 4.4, top: 4.6 }, { x: -57, z: -34, r: 2, top: 36 }].map(p => ({ x: p.x * K, z: p.z * K, r: p.r * K, top: p.top * K }));
 const std = (color, roughness = .6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 
 export function makeRoom(scene) {
-  const g = new THREE.Group(); scene.add(g);
+  const g = new THREE.Group(); scene.add(g); g.scale.setScalar(K);
   const M = (geo, mat, x = 0, y = 0, z = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
   const wood = patch(std('#6b4429', .5), { fHead: 'uniform float uLampOn;', uniforms: { uLampOn: { value: 0 } }, color: `
-    vec2 w=vP.xz;float pl=floor(w.y/21.);w.x+=h21(vec2(pl,3.))*90.;float r=fbm(vec2(w.x*.018,w.y*.16)+pl*7.);float ring=.5+.5*sin((w.y*.55+r*16.+fbm(w*.03)*8.)*1.9);float gr=vn(vec2(w.x*.35,w.y*9.))*.5+vn(vec2(w.x*.9,w.y*23.))*.5;
+    vec2 w=vP.xz/${K.toFixed(3)};float pl=floor(w.y/21.);w.x+=h21(vec2(pl,3.))*90.;float r=fbm(vec2(w.x*.018,w.y*.16)+pl*7.);float ring=.5+.5*sin((w.y*.55+r*16.+fbm(w*.03)*8.)*1.9);float gr=vn(vec2(w.x*.35,w.y*9.))*.5+vn(vec2(w.x*.9,w.y*23.))*.5;
     diffuseColor.rgb=mix(vec3(.115,.055,.028),vec3(.27,.145,.075),ring*.55+r*.6);diffuseColor.rgb*=.72+.5*gr;diffuseColor.rgb*=1.-.75*smoothstep(.12,.0,abs(fract(w.y/21.)-.0)*21.);`, rough: 'roughnessFactor=.36+.3*gr;' }, 'wood');
   M(new RoundedBoxGeometry(270, 5, 150, 3, 1), wood, 0, DESK - 2.5, 4, false);
   // plinth and brass plate
@@ -26,7 +27,7 @@ export function makeRoom(scene) {
   const lx = -57, lz = -34, C = new THREE.Vector3(lx + 14, DESK + 45, lz + 4), aim = new THREE.Vector3(8, 0, 6), dir = aim.clone().sub(C).normalize();
   put('desklamp', lx, DESK, lz); const shade = put('lamphead', C.x, C.y, C.z); shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#000' }), bulb = new THREE.Mesh(new THREE.SphereGeometry(1.7, 20, 14), bulbMat); bulb.position.copy(C).addScaledVector(dir, 5.2); g.add(bulb);
-  const spot = new THREE.SpotLight('#ffc98a', 0, 0, .78, .75, 1.1); spot.position.copy(C).addScaledVector(dir, 9); spot.target.position.copy(aim); scene.add(spot, spot.target);
+  const spot = new THREE.SpotLight('#ffc98a', 0, 0, .78, .75, 1.1); spot.position.copy(C).addScaledVector(dir, 9).multiplyScalar(K); spot.target.position.copy(aim).multiplyScalar(K); scene.add(spot, spot.target);
 
   const sky = { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uAmb: { value: 1 }, uNight: U.uNight, uLampG: { value: 0 } };
   const domeMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: sky, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}', fragmentShader: `varying vec3 d;uniform vec3 uTop,uHor;uniform float uAmb,uNight,uLampG;${NOISE}

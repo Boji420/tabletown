@@ -1,5 +1,7 @@
 // Everything that comes from the outside world: search, map, terrain, weather.
-export const SIZE = 70;          // slab edge in cm. 1 unit = 1 cm = 10 real metres (1:1000)
+export const SIZE = 120;         // slab edge: 1 unit = 10 real metres, so 1.2 km across
+export const K = SIZE / 70;      // the desk around it was laid out for a 70 unit slab and scales along
+export const DESK = -5.2 * K;
 export const HALF = SIZE / 2;
 const M = 0.1;                   // metres -> units
 
@@ -14,7 +16,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let cityList; const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const land = (() => { try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return c => d.of(c); } catch { return c => c; } })();
 export const cities = () => cityList ??= get('/assets/cities.txt', 20000).then(r => r.text()).then(t => t.split('\n').map(l => { const [name, cc, lat, lon, k] = l.split('|'); return { name, cc: cc.toLowerCase(), lat: +lat, lon: +lon, k: +k, f: fold(name) }; })).catch(e => { cityList = null; throw e; });
-const asPlace = c => ({ name: c.name, sub: land(c.cc.toUpperCase()), lat: c.lat, lon: c.lon, cc: c.cc });
+const asPlace = c => ({ name: c.name, sub: land(c.cc.toUpperCase()), lat: c.lat, lon: c.lon, cc: c.cc, city: true });
 export async function findCities(q, n = 6) { // biggest first, "paris us" and "paris, united states" both work
   const [a, ...rest] = q.split(','), f = fold(a), extra = fold(rest.join(' ')), L = await cities(), out = []; if (!f || /\d/.test(f)) return [];
   const inLand = (c, e) => !e || c.cc === e || fold(land(c.cc.toUpperCase())).startsWith(e);
@@ -110,7 +112,7 @@ export async function fetchTerrain(lat, lon) {
     }
     let lo = 1e9, hi = -1e9; for (const v of A) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     if (!isFinite(lo)) return flat;
-    const relief = (hi - lo) * M, s = relief > 16 ? 16 / relief : relief < .4 ? 0 : 1; // keep mountains on the desk, ignore noise on plains
+    const relief = (hi - lo) * M, s = relief > 26 ? 26 / relief : relief < .4 ? 0 : 1; // keep mountains on the desk, ignore noise on plains
     for (let i = 0; i < A.length; i++) A[i] = (A[i] - lo) * M * s;
     return { g: A, max: relief * s };
   } catch (e) { console.warn('terrain', e); return { g: new Float32Array((TN + 1) ** 2), max: 0 }; }
@@ -130,6 +132,12 @@ export function overpassQuery(lat, lon) {
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 export async function fetchMap(place) {
+  const { lat, lon } = place; try { const m = await Promise.race([import('./overture.js').then(o => o.fetchOverture(lat, lon)), wait(15000).then(() => { throw new Error('overture slow'); })]); if (m.roads.length || m.buildings.length) return m; } catch (e) { console.warn('overture', e); }
+  return fetchOSM(place);
+}
+// real trees and satellite colour; the city still builds without them
+export const fetchNature = ({ lat, lon }) => Promise.all(['trees', 'sat'].map(k => get(`/api/${k}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&m=${SIZE * 10}`, 9000).then(r => r.json()).catch(e => (console.warn(k, e), null)))).then(([t, s]) => ({ trees: t?.trees, sat: s && { n: s.n, d: Uint8Array.from(atob(s.rgb), c => c.charCodeAt(0)) } }));
+async function fetchOSM(place) {
   const { lat, lon } = place, q = overpassQuery(lat, lon);
   if (place.baked) try { return parseOSM(await (await get(place.baked, 8000)).json(), lat, lon); } catch (e) { console.warn('baked', e); }
   const direct = async u => { const j = await (await get(u, 28000, { method: 'POST', body: new URLSearchParams({ data: q }) })).json(); if (!j.elements || (j.remark && !j.elements.length)) throw new Error(j.remark || 'bad answer'); return parseOSM(j, lat, lon); };

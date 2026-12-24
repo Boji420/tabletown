@@ -1,10 +1,10 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { fetchMap, fetchTerrain, fetchWeather, fromCode, searchPlaces, findCities, randomCity, cities, sunPosition } from './data.js';
+import { K, HALF, DESK, fetchMap, fetchNature, fetchTerrain, fetchWeather, fromCode, searchPlaces, findCities, randomCity, cities, sunPosition } from './data.js';
 import { buildCity } from './city.js';
 import { paintBlueprint } from './ground.js';
-import { makeRoom, DESK } from './room.js';
+import { makeRoom } from './room.js';
 import { makePost } from './post.js';
 import { makeWeather } from './weatherfx.js';
 import { makeGame } from './game.js';
@@ -21,10 +21,10 @@ const PLACES = [ // first visit, and fallback for the random button
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' }); } catch { $('loadT').textContent = 'This browser cannot draw 3D. Turn on hardware acceleration or try another browser.'; throw new Error('no webgl'); }
 try { await loadAssets(); } catch (e) { $('loadT').textContent = 'The models did not load. Refresh to try again.'; throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, .4, 1400); camera.position.set(-52, 47, 112);
-const ctl = new OrbitControls(camera, $('gl')); Object.assign(ctl, { enableDamping: true, dampingFactor: .06, minDistance: 14, maxDistance: 230, minPolarAngle: .12, maxPolarAngle: 1.49, autoRotate: !calm, autoRotateSpeed: .22, zoomSpeed: .8 }); ctl.target.set(0, 0, 3);
-const wake = () => { ctl.autoRotate = false; clearTimeout(wake.t); if (!calm) wake.t = setTimeout(() => ctl.autoRotate = true, 25000); }; ctl.addEventListener('start', wake); ctl.addEventListener('change', () => { ctl.target.x = clamp(ctl.target.x, -40, 40); ctl.target.z = clamp(ctl.target.z, -40, 40); ctl.target.y = clamp(ctl.target.y, -3, 14); });
-const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 20, far: 340 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .035; sun.shadow.radius = 2; scene.add(sun, sun.target);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, .4, 2400); camera.position.set(-52 * K, 47 * K, 112 * K);
+const ctl = new OrbitControls(camera, $('gl')); Object.assign(ctl, { enableDamping: true, dampingFactor: .06, minDistance: 12, maxDistance: 230 * K, minPolarAngle: .12, maxPolarAngle: 1.49, autoRotate: !calm, autoRotateSpeed: .22, zoomSpeed: .8 }); ctl.target.set(0, 0, 3 * K);
+const wake = () => { ctl.autoRotate = false; clearTimeout(wake.t); if (!calm) wake.t = setTimeout(() => ctl.autoRotate = true, 25000); }; ctl.addEventListener('start', wake); ctl.addEventListener('change', () => { ctl.target.x = clamp(ctl.target.x, -HALF, HALF); ctl.target.z = clamp(ctl.target.z, -HALF, HALF); ctl.target.y = clamp(ctl.target.y, -3, 14); });
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); Object.assign(sun.shadow.camera, { left: -104, right: 104, top: 104, bottom: -104, near: 20, far: 620 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 2; scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight('#fff', '#54402e', 1); scene.add(hemi);
 const room = makeRoom(scene), post = makePost(renderer, scene, camera), fx = makeWeather(scene, small), pm = new THREE.PMREMGenerator(renderer);
 
@@ -39,12 +39,12 @@ function light(dt, snap) {
   t.cloud += (w.cloud - t.cloud) * k; t.rain += (w.rain - t.rain) * k; t.snow += (w.snow - t.snow) * k; t.fog += (w.fog - t.fog) * k; t.wet += ((w.rain ? .55 + w.rain * .45 : 0) - t.wet) * k; t.white += (clamp((w.snow ? .6 + w.snow * .35 : 0) + (w.depth > .005 ? .5 + w.depth * 4 : 0), 0, 1) - t.white) * k;
   const p = S.place || PLACES[0], { alt, az } = sunPosition(nowMs(), p.lat, p.lon), deg = alt * 57.3, day = ss(deg, -7, 6), gold = ss(deg, -6, 3) * (1 - ss(deg, 3, 15)), night = 1 - ss(deg, -8, 2.5), oc = t.cloud, up = deg > -1.8;
   // direction: the sun while it is up, then a moon
-  const a = up ? Math.max(alt, .07) : .85, z = up ? az : az + 2.4; sun.position.set(Math.sin(z) * Math.cos(a), Math.sin(a), -Math.cos(z) * Math.cos(a)).multiplyScalar(170);
+  const a = up ? Math.max(alt, .07) : .85, z = up ? az : az + 2.4; sun.position.set(Math.sin(z) * Math.cos(a), Math.sin(a), -Math.cos(z) * Math.cos(a)).multiplyScalar(300);
   const sc = up ? C(1, lerp(.42, .93, ss(deg, -1, 26)), lerp(.14, .82, ss(deg, -1, 32))) : C(.5, .66, 1), si = up ? 6.6 * ss(deg, -1.8, 9) * (1 - .86 * ss(oc, .35, 1)) : .55 * ss(-deg, 1.8, 8) * (1 - .6 * oc); sun.color.copy(sc); sun.intensity = si;
-  const top = C(.12, .27, .62).lerp(C(.42, .47, .54), oc * .9).multiplyScalar(day * (1 - oc * .35)).add(C(.006, .011, .03)), hor = C(.55, .72, .92).lerp(C(1.25, .5, .2), gold * (1 - oc * .8)).lerp(C(.62, .66, .7), oc * .75).multiplyScalar(day * (1 - oc * .3)).add(C(.02, .022, .045));
+  const top = C(.12, .27, .62).lerp(C(.42, .47, .54), oc * .9).multiplyScalar(day * (1 - oc * .35)).add(C(.006, .011, .03)), hor = C(.55, .72, .92).lerp(C(1.1, .62, .4), gold * (1 - oc * .8)).lerp(C(.62, .66, .7), oc * .75).multiplyScalar(day * (1 - oc * .3)).add(C(.02, .022, .045));
   room.sky.uTop.value.copy(top).multiplyScalar(1.5); room.sky.uHor.value.copy(hor).multiplyScalar(1.7); room.sky.uAmb.value = .1 + day * (.62 - oc * .2); room.sky.uLampG.value = night;
   hemi.color.copy(top).lerp(hor, .5).multiplyScalar(1.5); hemi.groundColor.set('#6b5138').multiplyScalar(.15 + day * .7); hemi.intensity = .75 + day * .2 + oc * day * .5;
-  room.spot.intensity = night * 330; room.bulbMat.color.setRGB(night * 26 + .5, night * 17 + .45, night * 8 + .4);
+  room.spot.intensity = night * 330 * K ** 1.1; room.bulbMat.color.setRGB(night * 26 + .5, night * 17 + .45, night * 8 + .4);
   const h = local().getUTCHours() + local().getUTCMinutes() / 60, awake = h >= 17 ? lerp(.5, .3, ss(h, 21, 24)) : h < 6 ? lerp(.3, .1, ss(h, 0, 2.5)) + .22 * ss(h, 4.8, 6) : .4; U.uNight.value = Math.max(night, day * oc * (1 - ss(deg, 4, 22)) * .35); U.uLit.value = awake;
   U.uCloud.value = t.cloud < .08 ? 0 : .42 + t.cloud * .58; U.uRain.value = t.rain; U.uWet.value = t.wet; U.uSnow.value = t.white;
   const wr = (w.windDir + 180) * Math.PI / 180, ws = Math.min(w.wind, 22); U.uWind.value.set(Math.sin(wr), -Math.cos(wr)).multiplyScalar(ws * .32); wind.copy(U.uWind.value).multiplyScalar(.42); if (wind.length() > 2.1) wind.setLength(2.1);
@@ -72,16 +72,17 @@ const load = (t, p) => { $('load').classList.remove('off'); $('loadT').textConte
 let growTo = 1;
 async function open(place, push = true) {
   const id = ++S.seq; S.opening = true; $('bFly').disabled = true; $('q').value = ''; hits([]); $('q').blur(); snd.weather(0, 0); growTo = 0; load('Sending out the surveyors', .12);
-  const w = fetchWeather(place.lat, place.lon).catch(e => (console.warn('weather', e), null)), t = fetchTerrain(place.lat, place.lon); let step = 0; const msgs = ['Walking every street', 'Measuring rooftops', 'Asking a second surveyor', 'The map office is busy, still trying']; const iv = setInterval(() => { if (id === S.seq && step < msgs.length) load(msgs[step], .25 + .12 * step++); }, 3200);
+  if (place.city) try { const { cityCentre } = await import('./overture.js'); place = { ...await Promise.race([cityCentre(place), new Promise((_, n) => setTimeout(() => n(new Error('slow')), 4000))]), city: false }; } catch (e) { console.warn('centre', e); } if (id !== S.seq) return;
+  const w = fetchWeather(place.lat, place.lon).catch(e => (console.warn('weather', e), null)), t = fetchTerrain(place.lat, place.lon), nat = fetchNature(place); let step = 0; const msgs = ['Walking every street', 'Measuring rooftops', 'Asking a second surveyor', 'The map office is busy, still trying']; const iv = setInterval(() => { if (id === S.seq && step < msgs.length) load(msgs[step], .25 + .12 * step++); }, 3200);
   let map; try { map = await fetchMap(place); } catch (e) { console.warn(e); clearInterval(iv); if (id !== S.seq) return; growTo = 1; S.opening = false; load('The map office did not answer. Try again in a minute.', 1); $('bFly').disabled = !S.city; setTimeout(() => id === S.seq && unload(), 5000); return; }
-  clearInterval(iv); const terrain = await t, wx = await Promise.race([w, new Promise(r => setTimeout(() => r(null), 5000))]); if (id !== S.seq) return;
+  clearInterval(iv); const nature = await nat, terrain = await t, wx = await Promise.race([w, new Promise(r => setTimeout(() => r(null), 5000))]); if (id !== S.seq) return;
   load(map.buildings.length ? `Cutting ${map.buildings.length.toLocaleString('en')} buildings` : 'Nobody lives here, laying the ground', .8); while (U.uGrow.value > .02 && S.city) await new Promise(r => setTimeout(r, 50)); await document.fonts.ready; await Promise.all(['600 20px "Familjen Grotesk"', '20px Marcellus'].map(f => document.fonts.load(f).catch(() => 0))); await new Promise(r => setTimeout(r, 60)); if (id !== S.seq) return;
   S.place = place; S.map = map; S.manual = null; S.forced = null; const off = Math.round(place.lon / 15) * 3600; S.live = wx || { ...fromCode(1), temp: null, cloud: .25, wind: 3, windDir: 250, depth: 0, offset: off, live: false }; S.wx = S.live; w.then(x => { if (x && !wx && id === S.seq) { S.live = x; if (S.forced === null) S.wx = x; readout(); } });
   const old = S.city; if (old) { scene.remove(old.group); old.dispose(); }
-  S.city = buildCity(map, terrain, { lat: place.lat, lon: place.lon, cc: place.cc, small, now: Date.now() }); scene.add(S.city.group);
+  S.city = buildCity(map, terrain, { lat: place.lat, lon: place.lon, cc: place.cc, small, now: Date.now(), nature }); scene.add(S.city.group);
   room.setPlate(place.name + (place.sub ? '  ·  ' + place.sub.split(', ').pop() : '')); room.setPaper(paintBlueprint(map, place.name, place.sub || '', `${Math.abs(place.lat).toFixed(4)}° ${place.lat < 0 ? 'S' : 'N'}, ${Math.abs(place.lon).toFixed(4)}° ${place.lon < 0 ? 'W' : 'E'}`));
   U.uGrow.value = 0; light(0, true); renderer.compile(scene, camera); growTo = 1; $('name').textContent = place.name; document.title = `${place.name} | Tabletown`; chips(); readout(); sound(); $('bFly').disabled = false; S.opening = false; unload();
-  const q = new URLSearchParams({ at: `${place.lat.toFixed(5)},${place.lon.toFixed(5)}`, name: place.name }); if (place.sub) q.set('in', place.sub); if (place.cc) q.set('cc', place.cc); try { history[push ? 'pushState' : 'replaceState'](null, '', '?' + q); } catch { } try { localStorage.setItem('tabletown:last', JSON.stringify(place)); } catch { }
+  const q = new URLSearchParams({ at: `${place.lat.toFixed(5)},${place.lon.toFixed(5)}`, name: place.name }); if (place.sub) q.set('in', place.sub); if (place.cc) q.set('cc', place.cc); try { history[push ? 'pushState' : 'replaceState'](null, '', '?' + q); } catch { } try { localStorage.setItem('tabletown:place', JSON.stringify(place)); } catch { }
 }
 const fromURL = () => { const q = new URLSearchParams(location.search), a = (q.get('at') || '').split(',').map(Number); return a.length === 2 && a.every(isFinite) && Math.abs(a[0]) <= 85 && Math.abs(a[1]) <= 180 ? { name: (q.get('name') || 'Somewhere').slice(0, 80), sub: (q.get('in') || '').slice(0, 80), lat: a[0], lon: a[1], cc: (q.get('cc') || '').slice(0, 2) } : null; };
 addEventListener('popstate', () => { const p = fromURL(); if (p) { if (game.flying) game.stop(false); open(p, false); } });
@@ -108,27 +109,27 @@ $('bShare').onclick = async () => { let ok = true; try { await navigator.clipboa
 
 /* ---------- game ---------- */
 const game = makeGame(scene, camera, { city: () => S.city, map: () => S.map, wind: () => wind, elsewhere: async () => { await elsewhere(); if (S.city) $('bFly').click(); }, placeName: () => S.place.name, placeKey: () => S.place.lat.toFixed(3) + ',' + S.place.lon.toFixed(3), onStop() { ctl.enabled = true; camera.up.set(0, 1, 0); glide = 1; } });
-let glide = 0; const homeCam = new THREE.Vector3(-52, 47, 112);
+let glide = 0; const homeCam = new THREE.Vector3(-52 * K, 47 * K, 112 * K);
 $('bFly').onclick = () => { if (!S.city) return; $('sky').hidden = true; $('bFly').blur(); ctl.enabled = false; glide = 0; game.look = ctl.target; game.start(); sound(); };
 
 /* ---------- frame ---------- */
 let scale = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.75), slow = 0, fast = 0;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * scale | 0), Math.max(2, h * scale | 0), false); post.resize(Math.max(2, w * scale | 0), Math.max(2, h * scale | 0)); camera.aspect = w / h; fit(); }
 function fit() { const tall = camera.aspect < 1; camera.fov = game.flying ? (tall ? 68 : 54) : tall ? 46 : 30; camera.near = game.flying ? .12 : 1; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); if (innerWidth < innerHeight) { camera.position.set(-70, 105, 150); homeCam.copy(camera.position); } resize();
-let tickN = false, last = performance.now(), wasFly = false, opn = 1; const freeze = new URLSearchParams(location.search).has('still');
+addEventListener('resize', resize); if (innerWidth < innerHeight) { camera.position.set(-70 * K, 105 * K, 150 * K); homeCam.copy(camera.position); } resize();
+let tickN = 0, every = 2, last = performance.now(), wasFly = false, opn = 1; const freeze = new URLSearchParams(location.search).has('still');
 function frame(t) {
   const raw = (t - last) / 1000, dt = Math.min(.05, raw); last = t; U.uTime.value += dt;
-  if (!freeze && !document.hidden && raw < .5) { if (raw > 1 / 34) slow++; else slow = Math.max(0, slow - 1.5); if (slow > 45 && scale > .6) { scale = Math.max(.6, scale * .82); slow = 0; resize(); if (scale < 1) { post.fin.uTaps.value = 24; } } }
+  if (!freeze && !document.hidden && raw < .5) { if (raw > 1 / 34) slow++; else slow = Math.max(0, slow - 1.5); if (slow > 45 && scale <= .6 && every < 8) { every = 8; slow = 0; S.city?.lighten(); } if (slow > 45 && scale > .6) { scale = Math.max(.6, scale * .82); slow = 0; resize(); if (scale < 1) { post.fin.uTaps.value = 24; } } }
   U.uGrow.value = growTo > U.uGrow.value ? Math.min(1, U.uGrow.value + dt * .42) : Math.max(growTo, U.uGrow.value - dt * 1.3);
   if (game.flying !== wasFly) { wasFly = game.flying; fit(); }
   light(dt); fx.tick(dt, S.wx.thunder, S.city, () => setTimeout(() => snd.burst(160, 2.4, .7), 300)); S.city?.update(dt); game.tick(dt);
-  if (!game.flying) { if (glide > 0) { glide -= dt * .7; camera.position.lerp(homeCam, 1 - Math.exp(-dt * 3.5)); ctl.target.lerp(new THREE.Vector3(0, 0, 3), 1 - Math.exp(-dt * 4)); } ctl.update(dt); const fl = Math.max(DESK + 1.5, S.city ? S.city.top(camera.position.x, camera.position.z) * U.uGrow.value + .9 : -9); if (camera.position.y < fl) { camera.position.y = fl; camera.lookAt(ctl.target); } }
-  opn += ((game.flying ? 0 : 1) - opn) * dt * 2; const c = post.cloud; c.uOpen.value = opn; c.uOpenP.value.set(camera.position.x - ctl.target.x, camera.position.z - ctl.target.z).setLength(16);
+  if (!game.flying) { if (glide > 0) { glide -= dt * .7; camera.position.lerp(homeCam, 1 - Math.exp(-dt * 3.5)); ctl.target.lerp(new THREE.Vector3(0, 0, 3 * K), 1 - Math.exp(-dt * 4)); } ctl.update(dt); const fl = Math.max(DESK + 1.5, S.city ? S.city.top(camera.position.x, camera.position.z) * U.uGrow.value + .9 : -9); if (camera.position.y < fl) { camera.position.y = fl; camera.lookAt(ctl.target); } }
+  opn += ((game.flying ? 0 : 1) - opn) * dt * 2; const c = post.cloud; c.uOpen.value = opn; c.uOpenP.value.set(camera.position.x - ctl.target.x, camera.position.z - ctl.target.z).setLength(16 * K);
   const f = game.flying ? game.focus() : camera.position.distanceTo(ctl.target); post.fin.uFocus.value += (f - post.fin.uFocus.value) * Math.min(1, dt * 6); post.fin.uLens.value = game.flying ? .13 : .45; 
-  if (freeze || (tickN = !tickN)) renderer.shadowMap.needsUpdate = true;
+  if (freeze || ++tickN % every === 0) renderer.shadowMap.needsUpdate = true;
   post.render(); if (!freeze) requestAnimationFrame(frame); else window.__step = () => frame(last + 33);
 }
 if (import.meta.env.DEV || freeze) window.__t = { S, U, open, force, game, camera, ctl, post, light, scene, frame, parse: null, growNow: () => { U.uGrow.value = growTo = 1; }, setTime: m => { S.manual = m; }, snap: () => light(0, true) };
 chips(); light(0, true); requestAnimationFrame(frame);
-let lastP = null; try { lastP = JSON.parse(localStorage.getItem('tabletown:last')); } catch { } cities().catch(() => 0); open(fromURL() || (lastP?.lat !== undefined ? lastP : null) || PLACES[0], false);
+let lastP = null; try { lastP = JSON.parse(localStorage.getItem('tabletown:place')); } catch { } cities().catch(() => 0); open(fromURL() || (lastP?.lat !== undefined ? lastP : null) || PLACES[0], false);

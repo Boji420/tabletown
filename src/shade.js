@@ -18,7 +18,7 @@ export function patch(mat, { vHead = '', vBody = '', fHead = '', color = '', rou
   };
   mat.customProgramCacheKey = () => key; return mat;
 }
-export const GROW = `float gt=clamp(uGrow*2.-dist*.022,0.,1.);float gk=gt<=0.?0.:1.+2.2*pow(gt-1.,3.)+1.2*pow(gt-1.,2.);`;
+export const GROW = `float gt=clamp(uGrow*2.-dist*.0125,0.,1.);float gk=gt<=0.?0.:1.+2.2*pow(gt-1.,3.)+1.2*pow(gt-1.,2.);`;
 export function depthMat(vHead, vBody, key, frag) { // frag: { uniforms, head, body } for cut-out leaves
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U, frag?.uniforms); if (frag) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${frag.head}`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${frag.body}`); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${UNI}\n${vHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vBody}`); };
