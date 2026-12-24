@@ -133,7 +133,7 @@ const buildingMat = () => patch(new THREE.MeshStandardMaterial({ vertexColors: t
   else{diffuseColor.rgb*=1.-grime;}
   if(ty>2.5&&ty<3.5||ty>9.5)wE+=diffuseColor.rgb*(1.-wG)*vec3(1.,.6,.28)*uNight*.5*exp(-uv.y*.16);
   float sn=smoothstep(.45,.8,vN.y)*uSnow*smoothstep(.2,.5,fbm(vP.xz*1.7)+uSnow*.45);sn=max(sn,uSnow*.8*smoothstep(.35,.8,wN.y)*step(9.5,ty));diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.3*uWet*(1.-wG)),vec3(.88,.91,.96),sn);`,
-  rough: 'roughnessFactor=mix(mix(.88,.5,uWet*.7*(1.-sn)),.06,wG*(1.-far_*.5));', normal: 'metalnessFactor=wM;normal=normalize((viewMatrix*vec4(wT*wN.x+wB*wN.y+vN*wN.z,0.)).xyz)*(ty<4.5&&ty>3.5&&!gl_FrontFacing?-1.:1.);', emit: 'totalEmissiveRadiance+=wE*uNight*1.5;',
+  rough: 'roughnessFactor=mix(mix(.88,.5,uWet*.7*(1.-sn)),.06,wG*(1.-far_*.5));', normal: 'metalnessFactor=wM;normal=normalize((viewMatrix*vec4(wT*wN.x+wB*wN.y+vN*wN.z,0.)).xyz)*(ty<4.5&&ty>3.5&&!gl_FrontFacing?-1.:1.);', emit: 'totalEmissiveRadiance+=wE*uNight*2.1;',
 }, 'bld2');
 
 const groundMat = g => patch(new THREE.MeshStandardMaterial({ map: g.col, roughness: .95 }), {

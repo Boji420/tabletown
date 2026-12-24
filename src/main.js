@@ -40,11 +40,11 @@ function light(dt, snap) {
   const p = S.place || PLACES[0], { alt, az } = sunPosition(nowMs(), p.lat, p.lon), deg = alt * 57.3, day = ss(deg, -7, 6), gold = ss(deg, -6, 3) * (1 - ss(deg, 3, 15)), night = 1 - ss(deg, -8, 2.5), oc = t.cloud, up = deg > -1.8;
   // direction: the sun while it is up, then a moon
   const a = up ? Math.max(alt, .07) : .85, z = up ? az : az + 2.4; sun.position.set(Math.sin(z) * Math.cos(a), Math.sin(a), -Math.cos(z) * Math.cos(a)).multiplyScalar(300);
-  const sc = up ? C(1, lerp(.42, .93, ss(deg, -1, 26)), lerp(.14, .82, ss(deg, -1, 32))) : C(.5, .66, 1), si = up ? 6.6 * ss(deg, -1.8, 9) * (1 - .86 * ss(oc, .35, 1)) : .55 * ss(-deg, 1.8, 8) * (1 - .6 * oc); sun.color.copy(sc); sun.intensity = si;
+  const sc = up ? C(1, lerp(.42, .93, ss(deg, -1, 26)), lerp(.14, .82, ss(deg, -1, 32))) : C(.5, .66, 1), si = up ? 6.6 * ss(deg, -1.8, 9) * (1 - .86 * ss(oc, .35, 1)) : 1.05 * ss(-deg, 1.8, 8) * (1 - .45 * oc); sun.color.copy(sc); sun.intensity = si;
   const top = C(.12, .27, .62).lerp(C(.42, .47, .54), oc * .9).multiplyScalar(day * (1 - oc * .35)).add(C(.006, .011, .03)), hor = C(.55, .72, .92).lerp(C(1.1, .62, .4), gold * (1 - oc * .8)).lerp(C(.62, .66, .7), oc * .75).multiplyScalar(day * (1 - oc * .3)).add(C(.02, .022, .045));
   room.sky.uTop.value.copy(top).multiplyScalar(1.5); room.sky.uHor.value.copy(hor).multiplyScalar(1.7); room.sky.uAmb.value = .1 + day * (.62 - oc * .2); room.sky.uLampG.value = night;
   hemi.color.copy(top).lerp(hor, .5).multiplyScalar(1.5); hemi.groundColor.set('#6b5138').multiplyScalar(.15 + day * .7); hemi.intensity = .75 + day * .2 + oc * day * .5;
-  room.spot.intensity = night * 330 * K ** 1.1; room.bulbMat.color.setRGB(night * 26 + .5, night * 17 + .45, night * 8 + .4);
+  room.spot.intensity = night * 460 * K ** 1.1; room.bulbMat.color.setRGB(night * 26 + .5, night * 17 + .45, night * 8 + .4);
   const h = local().getUTCHours() + local().getUTCMinutes() / 60, awake = h >= 17 ? lerp(.5, .3, ss(h, 21, 24)) : h < 6 ? lerp(.3, .1, ss(h, 0, 2.5)) + .22 * ss(h, 4.8, 6) : .4; U.uNight.value = Math.max(night, day * oc * (1 - ss(deg, 4, 22)) * .35); U.uLit.value = awake;
   U.uCloud.value = t.cloud < .08 ? 0 : .42 + t.cloud * .58; U.uRain.value = t.rain; U.uWet.value = t.wet; U.uSnow.value = t.white;
   const wr = (w.windDir + 180) * Math.PI / 180, ws = Math.min(w.wind, 22); U.uWind.value.set(Math.sin(wr), -Math.cos(wr)).multiplyScalar(ws * .32); wind.copy(U.uWind.value).multiplyScalar(.42); if (wind.length() > 2.1) wind.setLength(2.1);
@@ -54,7 +54,7 @@ function light(dt, snap) {
   post.fin.uExp.value = lerp(1.12, 1.7, Math.max(night, gold * .7)) * lerp(1, .8, oc * day);
   if (U.uFlash.value > 0) hemi.intensity += U.uFlash.value * 7;
   const key = [deg.toFixed(0), oc.toFixed(1), night.toFixed(1)].join(); if (key !== envKey && (!light.busy || snap)) { envKey = key; const old = envRT, f = U.uFlash.value; envRT = pm.fromScene(room.envScene, .02, .1, 20); scene.environment = envRT.texture; old?.dispose(); light.busy = true; setTimeout(() => light.busy = false, 250); }
-  scene.environmentIntensity = .75;
+  scene.environmentIntensity = .75 + night * .5;
 }
 
 /* ---------- readouts ---------- */
@@ -109,7 +109,7 @@ $('bShare').onclick = async () => { let ok = true; try { await navigator.clipboa
 
 /* ---------- game ---------- */
 const game = makeGame(scene, camera, { city: () => S.city, map: () => S.map, wind: () => wind, elsewhere: async () => { await elsewhere(); if (S.city) $('bFly').click(); }, placeName: () => S.place.name, placeKey: () => S.place.lat.toFixed(3) + ',' + S.place.lon.toFixed(3), onStop() { ctl.enabled = true; camera.up.set(0, 1, 0); glide = 1; } });
-let glide = 0; const homeCam = new THREE.Vector3(-52 * K, 47 * K, 112 * K);
+post.fin.uFocus.value = camera.position.distanceTo(ctl.target); let glide = 0; const homeCam = new THREE.Vector3(-52 * K, 47 * K, 112 * K);
 $('bFly').onclick = () => { if (!S.city) return; $('sky').hidden = true; $('bFly').blur(); ctl.enabled = false; glide = 0; game.look = ctl.target; game.start(); sound(); };
 
 /* ---------- frame ---------- */
