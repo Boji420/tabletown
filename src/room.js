@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { U, patch, NOISE } from './shade.js';
+import { geo, assetMat } from './assets.js';
 export const DESK = -5.2;
 export const PROPS = [{ x: 58, z: -20, r: 4.4, top: 4.6 }, { x: -57, z: -34, r: 2, top: 36 }];
 const std = (color, roughness = .6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
@@ -18,20 +19,12 @@ export function makeRoom(scene) {
   const plateMat = std('#ffffff', .3, .95), plate = M(new RoundedBoxGeometry(27, 1.35, .25, 2, .08), [std('#b8924e', .32, .95), std('#b8924e', .32, .95), std('#b8924e', .32, .95), std('#b8924e', .32, .95), plateMat, plateMat], 0, DESK + 1.12, 36.75, false);
   // the drawing sheet
   const paperMat = std('#e9e1cd', .92), paper = M(new THREE.PlaneGeometry(122, 91.5), paperMat, 5, DESK + .04, 4, false); paper.rotation.set(-Math.PI / 2, 0, -.05);
-  // mug
-  const cup = std('#dcd6c8', .28), pr = [[0, 0], [3.4, 0], [3.8, .4], [4, 2], [4, 9.4], [3.75, 9.6], [3.6, 9.3], [3.6, 1], [0, .8]].map(p => new THREE.Vector2(...p));
-  M(new THREE.LatheGeometry(pr, 48), cup, 58, DESK, -20); const cof = M(new THREE.CircleGeometry(3.6, 40), std('#1c0d06', .08), 58, DESK + 8.1, -20, false); cof.rotation.x = -Math.PI / 2; const h = M(new THREE.TorusGeometry(2.5, .55, 12, 30, Math.PI * 1.15), cup, 61.4, DESK + 5.1, -20); h.rotation.set(0, -.35, -Math.PI * .57);
-  // notebook, pencil, steel rule
-  const nb = M(new RoundedBoxGeometry(21, 1.6, 29, 3, .3), std('#23392f', .75), -66, DESK + .85, 12); nb.rotation.y = .28; const el = M(new THREE.BoxGeometry(.8, 1.72, 29.2), std('#0f1512', .8), -66 + 7.4 * Math.cos(.28), DESK + .85, 12 - 7.4 * Math.sin(.28), false); el.rotation.y = .28;
-  const pen = new THREE.Group(), pc = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; pen.add(m); };
-  pc(new THREE.CylinderGeometry(.38, .38, 14, 6), std('#c8301f', .35), 0); pc(new THREE.CylinderGeometry(.38, .06, 1.7, 12), std('#d9b98a', .8), -7.85); pc(new THREE.CylinderGeometry(.4, .4, 1, 12), std('#b9b4a8', .3, .9), 7.5); pc(new THREE.CylinderGeometry(.38, .38, .8, 12), std('#d98f86', .9), 8.4);
-  pen.position.set(-52, DESK + .4, 36); pen.rotation.set(Math.PI / 2, 0, 1.1); g.add(pen);
-  // angle lamp
-  const blk = std('#1d2a2c', .38, .3), br = std('#b8924e', .3, .95), lx = -57, lz = -34, rod = (a, b, r, m) => { const v = new THREE.Vector3().subVectors(b, a), o = M(new THREE.CylinderGeometry(r, r, v.length(), 12), m); o.position.copy(a).addScaledVector(v, .5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); return o; };
-  const A = new THREE.Vector3(lx, DESK + 1.4, lz), B = new THREE.Vector3(lx - 9, DESK + 27, lz - 4), C = new THREE.Vector3(lx + 14, DESK + 45, lz + 4);
-  M(new THREE.CylinderGeometry(8, 8.5, 1.5, 48), blk, lx, DESK + .75, lz); rod(A, B, .5, blk); rod(B, C, .45, blk); for (const p of [A, B, C]) M(new THREE.SphereGeometry(1, 20, 14), br, p.x, p.y, p.z);
-  const aim = new THREE.Vector3(8, 0, 6), dir = aim.clone().sub(C).normalize(), sh = [[1.5, 0], [2, .4], [2.4, 2.4], [6.2, 8.6], [6.4, 9.2], [6.2, 9.2], [2.1, 2.8], [0, 2.6]].map(p => new THREE.Vector2(...p));
-  const shade = M(new THREE.LatheGeometry(sh, 48), std('#1d2a2c', .38, .3, { side: THREE.DoubleSide }), C.x, C.y, C.z); shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  // everything on the desk is modelled in Blender, see models/build.py
+  const am = assetMat('desk', { snow: 0 }), put = (n, x, y, z, ry = 0) => { const m = M(geo[n], am, x, y, z); m.rotation.y = ry; return m; };
+  put('mug', 58, DESK, -20, .5); put('notebook', -66, DESK, 12, .28);
+  const pen = put('pencil', -52, DESK + .42, 36); pen.rotation.set(Math.PI / 2, 0, 1.1); const pen2 = put('pencil', 49, DESK + .42, -34); pen2.rotation.set(Math.PI / 2, 0, -.5);
+  const lx = -57, lz = -34, C = new THREE.Vector3(lx + 14, DESK + 45, lz + 4), aim = new THREE.Vector3(8, 0, 6), dir = aim.clone().sub(C).normalize();
+  put('desklamp', lx, DESK, lz); const shade = put('lamphead', C.x, C.y, C.z); shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#000' }), bulb = new THREE.Mesh(new THREE.SphereGeometry(1.7, 20, 14), bulbMat); bulb.position.copy(C).addScaledVector(dir, 5.2); g.add(bulb);
   const spot = new THREE.SpotLight('#ffc98a', 0, 0, .78, .75, 1.1); spot.position.copy(C).addScaledVector(dir, 9); spot.target.position.copy(aim); scene.add(spot, spot.target);
 

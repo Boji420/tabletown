@@ -4,21 +4,14 @@ import { U, NOISE } from './shade.js';
 import { HALF } from './data.js';
 import { DESK, PROPS } from './room.js';
 import { snd } from './audio.js';
+import { geo, assetMat } from './assets.js';
 const $ = id => document.getElementById(id), V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp;
 
 function makePlane() {
-  const g = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color: '#c02a1a', roughness: .32 }), cream = new THREE.MeshStandardMaterial({ color: '#ece4d0', roughness: .5 }), dark = new THREE.MeshStandardMaterial({ color: '#25272a', roughness: .4, metalness: .5 });
-  const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  const wing = w => { const s = new THREE.Shape(); s.moveTo(-w / 2 + .15, -.24); s.lineTo(w / 2 - .15, -.24); s.quadraticCurveTo(w / 2, -.2, w / 2, 0); s.quadraticCurveTo(w / 2, .2, w / 2 - .15, .22); s.lineTo(-w / 2 + .15, .22); s.quadraticCurveTo(-w / 2, .2, -w / 2, 0); s.quadraticCurveTo(-w / 2, -.2, -w / 2 + .15, -.24); return new THREE.ExtrudeGeometry(s, { depth: .035, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 2 }).rotateX(Math.PI / 2); };
-  const body = new THREE.LatheGeometry([[0, -1.02], [.05, -1], [.1, -.6], [.19, 0], [.21, .4], [.19, .62], [.1, .7], [0, .7]].map(p => new THREE.Vector2(...p)), 20).rotateX(-Math.PI / 2); add(body, red);
-  add(wing(2.3), red, 0, .33, -.25); add(wing(2.1), cream, 0, -.08, -.18); add(wing(.85), red, 0, .06, .85).scale.set(1, 1, .7);
-  const fin = add(new THREE.SphereGeometry(.2, 14, 10), cream, 0, .2, .9); fin.scale.set(.1, 1, .8);
-  for (const x of [-.85, .85, -.18, .18]) for (const z of [-.38, -.1]) add(new THREE.CylinderGeometry(.012, .012, .42, 5), dark, x, .13, z);
-  for (const x of [-.24, .24]) { add(new THREE.CylinderGeometry(.09, .09, .05, 14).rotateZ(Math.PI / 2), dark, x, -.33, -.32); const s = add(new THREE.CylinderGeometry(.014, .014, .28, 5), dark, x * .8, -.21, -.32); s.rotation.z = x > 0 ? .35 : -.35; }
-  add(new THREE.SphereGeometry(.09, 12, 8), dark, 0, .22, .12); add(new THREE.ConeGeometry(.06, .14, 12).rotateX(-Math.PI / 2), dark, 0, 0, -.77);
-  const prop = new THREE.Group(); prop.position.z = -.76; g.add(prop); for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.8, .06, .02), dark); b.rotation.z = r; prop.add(b); }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(.42, 28), new THREE.MeshBasicMaterial({ color: '#cfc6b4', transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false })); prop.add(disc);
-  const lamp = (c, x) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, .33, -.25); g.add(m); return m; }; const nav = [lamp(new THREE.Color(8, .4, .2), -1.16), lamp(new THREE.Color(.3, 7, 1), 1.16)];
+  const g = new THREE.Group(), am = assetMat('plane', { snow: 0 }), body = new THREE.Mesh(geo.plane, am); body.castShadow = body.receiveShadow = true; g.add(body);
+  const prop = new THREE.Group(); prop.position.z = -.73; g.add(prop); const blades = new THREE.Mesh(geo.prop, am); blades.castShadow = true; prop.add(blades);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(.43, 28), new THREE.MeshBasicMaterial({ color: '#cfc6b4', transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false })); disc.position.z = -.04; prop.add(disc);
+  const lamp = (c, x) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, .4, -.2); g.add(m); return m; }; const nav = [lamp(new THREE.Color(8, .4, .2), -1.16), lamp(new THREE.Color(.3, 7, 1), 1.16)];
   const beam = new THREE.SpotLight('#ffe2b0', 0, 22, .42, .8, 1); beam.position.set(0, 0, -.8); beam.target.position.set(0, -1.6, -7); g.add(beam, beam.target);
   g.scale.setScalar(.92); return { g, prop, disc, nav, beam };
 }
@@ -34,7 +27,7 @@ export function makeGame(scene, camera, api) {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, 16, 28, 1, true).translate(0, 8, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float y;void main(){y=position.y/16.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float y;void main(){gl_FragColor=vec4(vec3(1.2,.75,.2)*pow(1.-y,1.6)*.75,1.);}' })); mk.add(beam);
   const aim = new THREE.Mesh(new THREE.RingGeometry(.42, .56, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: .9, depthTest: false })); aim.visible = false; aim.renderOrder = 6; scene.add(aim);
   // parcels and puffs
-  const pg = new THREE.BoxGeometry(.42, .32, .42), pm = new THREE.MeshStandardMaterial({ color: '#b98a55', roughness: .8 }), sm = new THREE.MeshStandardMaterial({ color: '#c8301f', roughness: .6 }), cm = new THREE.MeshStandardMaterial({ color: '#f1ead9', roughness: .8, side: THREE.DoubleSide }), boxes = [];
+  const pm = assetMat('parcel', { snow: 0 }), boxes = [];
   const puffs = [], pfM = () => new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, transparent: true }), pfG = new THREE.IcosahedronGeometry(.3, 2);
   const puff = (p, n, c, sp = 1) => { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(pfG, pfM()); m.material.color.set(c); m.position.copy(p); m.v = new V3(Math.random() - .5, Math.random() * .8, Math.random() - .5).multiplyScalar(5 * sp); m.t = 0; scene.add(m); puffs.push(m); } };
   const pop = (t) => { const e = $('pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); };
@@ -49,10 +42,10 @@ export function makeGame(scene, camera, api) {
     target = c; mk.position.set(c.x, api.city().top(c.x, c.z) + .12, c.z); mk.visible = true; $('jobK').textContent = c.kind ? `Next parcel, ${c.kind}` : 'Next parcel'; $('jobN').textContent = c.name; }
   const flat = (x, z) => { let t = api.city().top(x, z); for (const p of PROPS) if (Math.hypot(x - p.x, z - p.z) < p.r) t = Math.max(t, p.top); return Math.abs(x) > 134 || z > 78 || z < -70 ? -60 : t; };
 
-  function drop() { if (mode !== 'fly' || dead > 0 || cd > 0) return; cd = .55; const g = new THREE.Group(); const b = new THREE.Mesh(pg, pm); g.add(b, new THREE.Mesh(new THREE.BoxGeometry(.44, .34, .08), sm)); const ch = new THREE.Mesh(new THREE.SphereGeometry(.55, 14, 6, 0, 6.3, 0, 1.2), cm); ch.position.y = .55; ch.scale.setScalar(.01); g.add(ch); g.traverse(o => o.castShadow = true); g.position.copy(pos).y -= .4; g.v = dropV(); g.ch = ch; g.t = 0; scene.add(g); boxes.push(g); snd.tone([420, 300], .12, 'triangle', .15); }
+  function drop() { if (mode !== 'fly' || dead > 0 || cd > 0) return; cd = .55; const g = new THREE.Group(); g.add(new THREE.Mesh(geo.parcel, pm)); const ch = new THREE.Mesh(geo.chute, pm); ch.scale.setScalar(.01); g.add(ch); g.traverse(o => o.castShadow = true); g.position.copy(pos).y -= .4; g.v = dropV(); g.ch = ch; g.t = 0; scene.add(g); boxes.push(g); snd.tone([420, 300], .12, 'triangle', .15); }
   const dropV = () => vel.clone().multiplyScalar(.75).setY(Math.min(vel.y * .5, 0)), stepV = (v, dt) => { v.y = Math.max(v.y - G * dt, -11); v.x += (api.wind().x * 1.2 - v.x) * dt * .5; v.z += (api.wind().y * 1.2 - v.z) * dt * .5; };
   function land(b) { const d = Math.hypot(b.position.x - target.x, b.position.z - target.z); puff(b.position, 5, '#d8cfbd', .5);
-    if (d < 1.95) { const bull = d < .75, pts = (bull ? 100 : d < 1.3 ? 60 : 40) * combo; score += pts; count++; combo = Math.min(5, combo + 1); const add = Math.max(6, (bull ? 14 : 11) - count * .35); time = Math.min(maxT, time + add); pop(bull ? `Bullseye +${pts}` : `Delivered +${pts}`); snd.tone(bull ? [660, 880, 1320] : [560, 840], .35); puff(b.position, 10, bull ? '#ffd27a' : '#c8301f'); next(); return true; }
+    if (d < 1.95) { const bull = d < .75, pts = (bull ? 100 : d < 1.3 ? 60 : 40) * combo; score += pts; count++; combo = Math.min(5, combo + 1); const add = Math.max(3, (bull ? 14 : 11) - count * .55); time = Math.min(maxT, time + add); pop(bull ? `Bullseye +${pts}` : `Delivered +${pts}`); snd.tone(bull ? [660, 880, 1320] : [560, 840], .35); puff(b.position, 10, bull ? '#ffd27a' : '#c8301f'); next(); return true; }
     combo = 1; pop(`${Math.round(d * 10)} m off`); snd.tone([200, 150], .25, 'triangle'); return false; }
   function crash(water) { dead = 1.4; combo = 1; time = Math.max(0, time - 5); puff(pos, 14, '#cbbfae', 1.3); snd.burst(700, .6, .6); pop('Crash, 5 seconds lost'); P.g.visible = false; aim.visible = false; }
 
@@ -65,7 +58,7 @@ export function makeGame(scene, camera, api) {
   const st = $('stick'), sm2 = e => { const r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, l = Math.max(1, Math.hypot(x, y)); touch.x = x / l; touch.y = y / l; st.firstElementChild.style.transform = `translate(${touch.x * 44}px,${touch.y * 44}px)`; }, end = () => { touch.x = touch.y = 0; st.firstElementChild.style.transform = ''; };
   st.addEventListener('pointerdown', e => { st.setPointerCapture(e.pointerId); sm2(e); }); st.addEventListener('pointermove', e => st.hasPointerCapture(e.pointerId) && sm2(e)); st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   $('tDrop').addEventListener('pointerdown', drop); $('tBoost').addEventListener('pointerdown', () => touch.boost = true); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('tBoost').addEventListener(e, () => touch.boost = false); $('quit').addEventListener('click', () => stop(false));
-  $('cGo').addEventListener('click', start); $('cNo').addEventListener('click', () => { $('card').hidden = true; });
+  $('cGo').addEventListener('click', start); $('cNo').addEventListener('click', () => { $('card').hidden = true; }); $('cNew').addEventListener('click', () => { $('card').hidden = true; api.elsewhere(); });
 
   const cp = new V3(), look = new V3(), tmp = new V3(), fwd = new V3();
   function tick(dt) {

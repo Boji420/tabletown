@@ -11,6 +11,18 @@ const get = async (url, ms = 15000, opt = {}) => {
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- search ---------- */
+let cityList; const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const land = (() => { try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return c => d.of(c); } catch { return c => c; } })();
+export const cities = () => cityList ??= get('/assets/cities.txt', 20000).then(r => r.text()).then(t => t.split('\n').map(l => { const [name, cc, lat, lon, k] = l.split('|'); return { name, cc: cc.toLowerCase(), lat: +lat, lon: +lon, k: +k, f: fold(name) }; })).catch(e => { cityList = null; throw e; });
+const asPlace = c => ({ name: c.name, sub: land(c.cc.toUpperCase()), lat: c.lat, lon: c.lon, cc: c.cc });
+export async function findCities(q, n = 6) { // biggest first, "paris us" and "paris, united states" both work
+  const [a, ...rest] = q.split(','), f = fold(a), extra = fold(rest.join(' ')), L = await cities(), out = []; if (!f || /\d/.test(f)) return [];
+  const inLand = (c, e) => !e || c.cc === e || fold(land(c.cc.toUpperCase())).startsWith(e);
+  for (const c of L) if (c.f.startsWith(f) && inLand(c, extra)) out.push(c); if (!out.length && f.includes(' ')) { const i = f.lastIndexOf(' '), h = f.slice(0, i), e = f.slice(i + 1); for (const c of L) if (c.f === h && inLand(c, e)) out.push(c); }
+  if (out.length < n) for (const c of L) if (!c.f.startsWith(f) && c.f.includes(' ' + f) && inLand(c, extra)) out.push(c);
+  return out.sort((x, y) => (y.f === f) - (x.f === f) || y.k - x.k).slice(0, n).map(asPlace);
+}
+export async function randomCity() { const L = (await cities()).filter(c => c.k >= 150); return asPlace(L[Math.random() * L.length | 0]); }
 export async function searchPlaces(q, final) {
   const m = q.match(/^\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$/);
   if (m && Math.abs(+m[1]) <= 85 && Math.abs(+m[2]) <= 180) return [{ name: `${(+m[1]).toFixed(4)}, ${(+m[2]).toFixed(4)}`, sub: 'Coordinates', lat: +m[1], lon: +m[2] }];

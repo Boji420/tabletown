@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { fetchMap, fetchTerrain, fetchWeather, fromCode, searchPlaces, sunPosition } from './data.js';
+import { fetchMap, fetchTerrain, fetchWeather, fromCode, searchPlaces, findCities, randomCity, cities, sunPosition } from './data.js';
 import { buildCity } from './city.js';
 import { paintBlueprint } from './ground.js';
 import { makeRoom, DESK } from './room.js';
@@ -10,15 +10,17 @@ import { makeWeather } from './weatherfx.js';
 import { makeGame } from './game.js';
 import { U } from './shade.js';
 import { snd } from './audio.js';
+import { loadAssets } from './assets.js';
 
 const $ = id => document.getElementById(id), lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, ss = THREE.MathUtils.smoothstep, C = (r, g, b) => new THREE.Color(r, g, b);
 const touchy = matchMedia('(pointer:coarse)').matches, small = touchy || Math.min(screen.width, screen.height) < 600, calm = matchMedia('(prefers-reduced-motion:reduce)').matches; if (touchy) document.body.classList.add('touch');
-const PLACES = [
+const PLACES = [ // first visit, and fallback for the random button
   { name: 'Île de la Cité', sub: 'Paris, France', lat: 48.8546, lon: 2.3474, cc: 'fr' }, { name: 'Lower Manhattan', sub: 'New York, United States', lat: 40.7069, lon: -74.0113, cc: 'us' },
   { name: 'Shibuya Crossing', sub: 'Tokyo, Japan', lat: 35.6595, lon: 139.7005, cc: 'jp' }, { name: 'Alfama', sub: 'Lisbon, Portugal', lat: 38.7118, lon: -9.1300, cc: 'pt' }, { name: 'Russian Hill', sub: 'San Francisco, United States', lat: 37.8021, lon: -122.4187, cc: 'us' }];
 
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' }); } catch { $('loadT').textContent = 'This browser cannot draw 3D. Turn on hardware acceleration or try another browser.'; throw new Error('no webgl'); }
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+try { await loadAssets(); } catch (e) { $('loadT').textContent = 'The models did not load. Refresh to try again.'; throw e; }
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, .4, 1400); camera.position.set(-52, 47, 112);
 const ctl = new OrbitControls(camera, $('gl')); Object.assign(ctl, { enableDamping: true, dampingFactor: .06, minDistance: 14, maxDistance: 230, minPolarAngle: .12, maxPolarAngle: 1.49, autoRotate: !calm, autoRotateSpeed: .22, zoomSpeed: .8 }); ctl.target.set(0, 0, 3);
 const wake = () => { ctl.autoRotate = false; clearTimeout(wake.t); if (!calm) wake.t = setTimeout(() => ctl.autoRotate = true, 25000); }; ctl.addEventListener('start', wake); ctl.addEventListener('change', () => { ctl.target.x = clamp(ctl.target.x, -40, 40); ctl.target.z = clamp(ctl.target.z, -40, 40); ctl.target.y = clamp(ctl.target.y, -3, 14); });
@@ -41,7 +43,7 @@ function light(dt, snap) {
   const sc = up ? C(1, lerp(.42, .93, ss(deg, -1, 26)), lerp(.14, .82, ss(deg, -1, 32))) : C(.5, .66, 1), si = up ? 6.6 * ss(deg, -1.8, 9) * (1 - .86 * ss(oc, .35, 1)) : .55 * ss(-deg, 1.8, 8) * (1 - .6 * oc); sun.color.copy(sc); sun.intensity = si;
   const top = C(.12, .27, .62).lerp(C(.42, .47, .54), oc * .9).multiplyScalar(day * (1 - oc * .35)).add(C(.006, .011, .03)), hor = C(.55, .72, .92).lerp(C(1.25, .5, .2), gold * (1 - oc * .8)).lerp(C(.62, .66, .7), oc * .75).multiplyScalar(day * (1 - oc * .3)).add(C(.02, .022, .045));
   room.sky.uTop.value.copy(top).multiplyScalar(1.5); room.sky.uHor.value.copy(hor).multiplyScalar(1.7); room.sky.uAmb.value = .1 + day * (.62 - oc * .2); room.sky.uLampG.value = night;
-  hemi.color.copy(top).lerp(hor, .5).multiplyScalar(1.5); hemi.groundColor.set('#6b5138').multiplyScalar(.15 + day * .7); hemi.intensity = .75 + day * .55 + oc * day * .5;
+  hemi.color.copy(top).lerp(hor, .5).multiplyScalar(1.5); hemi.groundColor.set('#6b5138').multiplyScalar(.15 + day * .7); hemi.intensity = .75 + day * .2 + oc * day * .5;
   room.spot.intensity = night * 330; room.bulbMat.color.setRGB(night * 26 + .5, night * 17 + .45, night * 8 + .4);
   const h = local().getUTCHours() + local().getUTCMinutes() / 60, awake = h >= 17 ? lerp(.5, .3, ss(h, 21, 24)) : h < 6 ? lerp(.3, .1, ss(h, 0, 2.5)) + .22 * ss(h, 4.8, 6) : .4; U.uNight.value = Math.max(night, day * oc * (1 - ss(deg, 4, 22)) * .35); U.uLit.value = awake;
   U.uCloud.value = t.cloud < .08 ? 0 : .42 + t.cloud * .58; U.uRain.value = t.rain; U.uWet.value = t.wet; U.uSnow.value = t.white;
@@ -49,7 +51,7 @@ function light(dt, snap) {
   const c = post.cloud, relief = S.city?.relief || 0; c.uSun.value.copy(sun.position).normalize(); c.uSunC.value.copy(sc).multiplyScalar(up ? si * .3 + day * .22 : si * .35); c.uAmbC.value.copy(top).lerp(hor, .55).multiplyScalar(.8 + oc * .25).add(C(.012, .012, .02).multiplyScalar(night)); c.uBase.value = relief + 15; c.uFog.value = t.fog; c.uFogTop.value = relief + 7;
   c.uDrift.value.addScaledVector(U.uWind.value, -dt * .5 - .0).add(new THREE.Vector2(-.12 * dt, 0));
   fx.set(t.rain < .03 ? 0 : t.rain, t.snow < .03 ? 0 : t.snow, relief + 16.5); fx.light(new THREE.Color().copy(hemi.color).multiplyScalar(.7).add(C(.1, .1, .12)));
-  post.fin.uExp.value = lerp(1.25, 1.7, Math.max(night, gold * .7)) * lerp(1, .8, oc * day);
+  post.fin.uExp.value = lerp(1.12, 1.7, Math.max(night, gold * .7)) * lerp(1, .8, oc * day);
   if (U.uFlash.value > 0) hemi.intensity += U.uFlash.value * 7;
   const key = [deg.toFixed(0), oc.toFixed(1), night.toFixed(1)].join(); if (key !== envKey && (!light.busy || snap)) { envKey = key; const old = envRT, f = U.uFlash.value; envRT = pm.fromScene(room.envScene, .02, .1, 20); scene.environment = envRT.texture; old?.dispose(); light.busy = true; setTimeout(() => light.busy = false, 250); }
   scene.environmentIntensity = .75;
@@ -90,17 +92,22 @@ setInterval(readout, 1000);
 let found = [], sel = -1, qt, qs = 0;
 function hits(l, msg) { found = l; sel = l.length ? 0 : -1; const u = $('hits'); u.hidden = !l.length && !msg; $('q').setAttribute('aria-expanded', !u.hidden); u.replaceChildren(...(msg ? [Object.assign(document.createElement('li'), { textContent: msg })] : l.map((p, i) => { const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('small'); li.setAttribute('role', 'option'); li.id = 'hit' + i; b.textContent = p.name; s.textContent = p.sub; li.append(b, s); li.onpointerdown = e => { e.preventDefault(); open(p); }; return li; }))); mark(); }
 const mark = () => { [...$('hits').children].forEach((l, i) => l.setAttribute('aria-selected', i === sel)); sel >= 0 ? $('q').setAttribute('aria-activedescendant', 'hit' + sel) : $('q').removeAttribute('aria-activedescendant'); };
-async function look(q, final) { const n = ++qs; try { const r = await searchPlaces(q, final); if (r === null) { if (n === qs) hits([], 'Press Enter to search'); return []; } if (n === qs) hits(r, r.length ? '' : 'Nothing found. Try adding the city.'); return n === qs ? r : []; } catch { if (n === qs) hits([], 'Search is not answering. Check your connection.'); return []; } }
-$('q').addEventListener('input', e => { clearTimeout(qt); const v = e.target.value.trim(); if (v.length < 3) { qs++; hits([]); return; } qt = setTimeout(() => look(v), 260); });
+async function look(q, final) { // cities come from the built-in list at once, streets and addresses join when the search service answers
+  const n = ++qs, live = () => n === qs; let c = []; try { c = await findCities(q, 5); } catch { } if (!live()) return []; if (c.length) hits(c);
+  if (final && c.length && c[0].name.localeCompare(q.split(',')[0].trim(), undefined, { sensitivity: 'base' }) === 0) return c;
+  try { const r = await searchPlaces(q, final); if (!live()) return []; const near = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < .15 && a.name === b.name, all = final ? [...(r || []), ...c] : [...c, ...(r || []).filter(p => !c.some(k => near(k, p)))].slice(0, 7); const keep = sel; hits(all, all.length ? '' : r === null ? 'Press Enter to look up this address' : 'Nothing found. Try adding the city.'); if (all.length && keep > 0) { sel = keep; mark(); } return all; }
+  catch { if (live() && !c.length) hits([], 'Search is not answering. Check your connection.'); return c; } }
+$('q').addEventListener('focus', () => cities().catch(() => 0));
+$('q').addEventListener('input', e => { clearTimeout(qt); const v = e.target.value.trim(); if (v.length < 2) { qs++; hits([]); return; } qt = setTimeout(() => look(v), 140); });
 $('q').addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (found.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length; mark(); } e.preventDefault(); } else if (e.key === 'Escape') hits([]); });
 $('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { qs++; hits([]); } }, 150));
 $('find').addEventListener('submit', async e => { e.preventDefault(); snd.start(); clearTimeout(qt); const v = $('q').value.trim(); if (!v) return; if (found[sel]) return open(found[sel]); const r = await look(v, true); if (r[0]) open(r[0]); });
-$('tries').append('Or try ', ...PLACES.flatMap((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.onclick = () => open(p); return i ? [' ', b] : [b]; }));
+const elsewhere = async () => { if (S.opening) return; load('Spinning the globe', .06); try { await open(await randomCity()); } catch { open(PLACES[Math.random() * PLACES.length | 0]); } }; $('bRand').onclick = elsewhere;
 $('bSnd').onclick = e => { snd.start(); $('bSnd').setAttribute('aria-pressed', snd.toggle()); sound(); };
 $('bShare').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(location.href); } catch { ok = false; } $('bShare').title = ok ? 'Link copied' : 'Copy the address bar instead'; load(ok ? 'Link copied' : 'Copy the link from the address bar', 1); setTimeout(() => S.opening || unload(), 1300); };
 
 /* ---------- game ---------- */
-const game = makeGame(scene, camera, { city: () => S.city, map: () => S.map, wind: () => wind, placeName: () => S.place.name, placeKey: () => S.place.lat.toFixed(3) + ',' + S.place.lon.toFixed(3), onStop() { ctl.enabled = true; camera.up.set(0, 1, 0); glide = 1; } });
+const game = makeGame(scene, camera, { city: () => S.city, map: () => S.map, wind: () => wind, elsewhere: async () => { await elsewhere(); if (S.city) $('bFly').click(); }, placeName: () => S.place.name, placeKey: () => S.place.lat.toFixed(3) + ',' + S.place.lon.toFixed(3), onStop() { ctl.enabled = true; camera.up.set(0, 1, 0); glide = 1; } });
 let glide = 0; const homeCam = new THREE.Vector3(-52, 47, 112);
 $('bFly').onclick = () => { if (!S.city) return; $('sky').hidden = true; $('bFly').blur(); ctl.enabled = false; glide = 0; game.look = ctl.target; game.start(); sound(); };
 
@@ -109,18 +116,19 @@ let scale = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.75), slow = 0, fast 
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * scale | 0), Math.max(2, h * scale | 0), false); post.resize(Math.max(2, w * scale | 0), Math.max(2, h * scale | 0)); camera.aspect = w / h; fit(); }
 function fit() { const tall = camera.aspect < 1; camera.fov = game.flying ? (tall ? 68 : 54) : tall ? 46 : 30; camera.near = game.flying ? .12 : 1; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); if (innerWidth < innerHeight) { camera.position.set(-70, 105, 150); homeCam.copy(camera.position); } resize();
-let last = performance.now(), wasFly = false, opn = 1; const freeze = new URLSearchParams(location.search).has('still');
+let tickN = false, last = performance.now(), wasFly = false, opn = 1; const freeze = new URLSearchParams(location.search).has('still');
 function frame(t) {
   const raw = (t - last) / 1000, dt = Math.min(.05, raw); last = t; U.uTime.value += dt;
-  if (!freeze && !document.hidden && raw < .5) { if (raw > 1 / 34) slow++; else slow = Math.max(0, slow - 1.5); if (slow > 45 && scale > .6) { scale = Math.max(.6, scale * .82); slow = 0; resize(); if (scale < 1) { post.fin.uTaps.value = 14; } } }
+  if (!freeze && !document.hidden && raw < .5) { if (raw > 1 / 34) slow++; else slow = Math.max(0, slow - 1.5); if (slow > 45 && scale > .6) { scale = Math.max(.6, scale * .82); slow = 0; resize(); if (scale < 1) { post.fin.uTaps.value = 24; } } }
   U.uGrow.value = growTo > U.uGrow.value ? Math.min(1, U.uGrow.value + dt * .42) : Math.max(growTo, U.uGrow.value - dt * 1.3);
   if (game.flying !== wasFly) { wasFly = game.flying; fit(); }
   light(dt); fx.tick(dt, S.wx.thunder, S.city, () => setTimeout(() => snd.burst(160, 2.4, .7), 300)); S.city?.update(dt); game.tick(dt);
-  if (!game.flying) { if (glide > 0) { glide -= dt * .7; camera.position.lerp(homeCam, 1 - Math.exp(-dt * 3.5)); ctl.target.lerp(new THREE.Vector3(0, 0, 3), 1 - Math.exp(-dt * 4)); } ctl.update(dt); if (camera.position.y < DESK + 1.5) camera.position.y = DESK + 1.5; }
+  if (!game.flying) { if (glide > 0) { glide -= dt * .7; camera.position.lerp(homeCam, 1 - Math.exp(-dt * 3.5)); ctl.target.lerp(new THREE.Vector3(0, 0, 3), 1 - Math.exp(-dt * 4)); } ctl.update(dt); const fl = Math.max(DESK + 1.5, S.city ? S.city.top(camera.position.x, camera.position.z) * U.uGrow.value + .9 : -9); if (camera.position.y < fl) { camera.position.y = fl; camera.lookAt(ctl.target); } }
   opn += ((game.flying ? 0 : 1) - opn) * dt * 2; const c = post.cloud; c.uOpen.value = opn; c.uOpenP.value.set(camera.position.x - ctl.target.x, camera.position.z - ctl.target.z).setLength(16);
-  const f = game.flying ? game.focus() : camera.position.distanceTo(ctl.target); post.fin.uFocus.value += (f - post.fin.uFocus.value) * Math.min(1, dt * 6); post.fin.uLens.value = game.flying ? .13 : .6; 
+  const f = game.flying ? game.focus() : camera.position.distanceTo(ctl.target); post.fin.uFocus.value += (f - post.fin.uFocus.value) * Math.min(1, dt * 6); post.fin.uLens.value = game.flying ? .13 : .45; 
+  if (freeze || (tickN = !tickN)) renderer.shadowMap.needsUpdate = true;
   post.render(); if (!freeze) requestAnimationFrame(frame); else window.__step = () => frame(last + 33);
 }
 if (import.meta.env.DEV || freeze) window.__t = { S, U, open, force, game, camera, ctl, post, light, scene, frame, parse: null, growNow: () => { U.uGrow.value = growTo = 1; }, setTime: m => { S.manual = m; }, snap: () => light(0, true) };
 chips(); light(0, true); requestAnimationFrame(frame);
-let lastP = null; try { lastP = JSON.parse(localStorage.getItem('tabletown:last')); } catch { } open(fromURL() || (lastP?.lat !== undefined ? lastP : null) || PLACES[0], false);
+let lastP = null; try { lastP = JSON.parse(localStorage.getItem('tabletown:last')); } catch { } cities().catch(() => 0); open(fromURL() || (lastP?.lat !== undefined ? lastP : null) || PLACES[0], false);

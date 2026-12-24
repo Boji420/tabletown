@@ -82,7 +82,7 @@ export function paintGround(map, small) {
   // pools of lamp light
   const lamps = []; l.fillStyle = '#000'; all(l); l.globalCompositeOperation = 'lighter';
   const lampAt = (x, z, s) => { if (Math.abs(x) > HALF || Math.abs(z) > HALF) return; const r = 1.5 * s, g = l.createRadialGradient(x, z, 0, x, z, r); g.addColorStop(0, `rgba(255,255,255,${.42 * s})`); g.addColorStop(.4, `rgba(255,255,255,${.13 * s})`); g.addColorStop(1, 'rgba(255,255,255,0)'); l.fillStyle = g; l.fillRect(x - r, z - r, 2 * r, 2 * r); };
-  const near = {}; for (const r of [...big, ...foot.filter(r => r.cls === 'pedestrian')]) { let s = 1; along(r.pts, 2.6, (x, z, ux, uz) => { s = -s; const o = r.w / 2 + .12, X = x - uz * o * s, Z = z + ux * o * s, k = Math.round(X / 1.6) + ',' + Math.round(Z / 1.6); if (near[k] || Math.abs(X) > HALF - .1 || Math.abs(Z) > HALF - .1) return; near[k] = 1; lamps.push([X, Z, uz * s, -ux * s]); lampAt(X + uz * s * .25, Z - ux * s * .25, 1); }, .8); }
+  const near = {}; for (const r of [...big, ...foot.filter(r => r.cls === 'pedestrian')]) { let s = 1; along(r.pts, 2.6, (x, z, ux, uz) => { s = -s; const o = r.w / 2 + .12, X = x - uz * o * s, Z = z + ux * o * s, k = Math.round(X / 1.6) + ',' + Math.round(Z / 1.6); if (near[k] || Math.abs(X) > HALF - .1 || Math.abs(Z) > HALF - .1) return; near[k] = 1; lamps.push([X, Z, uz * s, -ux * s, r.w]); lampAt(X + uz * s * .25, Z - ux * s * .25, 1); }, .8); }
   l.globalCompositeOperation = 'source-over';
 
   const mask = m.getImageData(0, 0, NM, NM).data, tex = (cv, srgb) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
