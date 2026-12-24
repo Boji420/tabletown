@@ -1,6 +1,6 @@
 // Shared uniforms and the shader patches that make plain meshes react to hour, rain, snow and growth.
 import * as THREE from 'three';
-export const U = { uTime: { value: 0 }, uNight: { value: 0 }, uLit: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uGrow: { value: 1 }, uWind: { value: new THREE.Vector2() }, uCloud: { value: 0 }, uFlash: { value: 0 } };
+export const U = { uTime: { value: 0 }, uNight: { value: 0 }, uLit: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uGrow: { value: 1 }, uWind: { value: new THREE.Vector2() }, uCloud: { value: 0 }, uFlash: { value: 0 }, uReal: { value: 0 } };
 export const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}

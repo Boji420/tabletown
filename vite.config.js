@@ -2,5 +2,5 @@ const api = n => async (q, r) => { const a = await (await import(/* @vite-ignore
 export default {
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   server: { proxy: { '/terrain': { target: 'https://s3.amazonaws.com', changeOrigin: true, rewrite: p => '/elevation-tiles-prod/terrarium' + p.slice(8) } } },
-  plugins: [{ name: 'api', configureServer(s) { for (const n of ['osm', 'weather', 'trees', 'sat']) s.middlewares.use('/api/' + n, api(n)); } }],
+  plugins: [{ name: 'api', configureServer(s) { for (const n of ['osm', 'weather', 'trees', 'sat', 'far']) s.middlewares.use('/api/' + n, api(n)); } }],
 };

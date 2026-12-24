@@ -188,6 +188,55 @@ def plane():
     for j in range(0, N, 2): a = j * math.tau / N; m.rod((.64 * math.cos(a), .64 * math.sin(a), .97), (0, 0, .18), .006, '#e8e0cc', MATTE, 3)
     m.done(1, ao=False)
 
+def cockpit():
+    """Seen from the pilot's eye at the origin, metres, nose towards +Y."""
+    red, cr, lea, dk = '#9e1b0d', '#e9dfc6', '#3a2114', '#24272a'; m = Model('cockpit'); n = 40
+    def ring(y, w, top, bot, sq=2.4):  # superellipse section
+        r = []
+        for i in range(n): a = i * math.tau / n; c, q = math.cos(a), math.sin(a); r.append((w * math.copysign(abs(c) ** (2 / sq), c), y, (top + bot) / 2 + (top - bot) / 2 * math.copysign(abs(q) ** (2 / sq), q)))
+        return r
+    m.loft([ring(*q) for q in ((.6, .47, -.17, -1.0), (.9, .47, -.19, -1.02), (1.4, .46, -.24, -1.03), (1.9, .45, -.3, -1.03), (2.12, .45, -.33, -1.03))], red, PAINT, caps=False)
+    for y, t in ((.93, -.19), (1.42, -.24), (1.92, -.3)): m.loft([ring(y - .008, .474 if y < 1 else .463, t + .002, -1.02), ring(y + .008, .474 if y < 1 else .463, t + .001, -1.02)], '#5d0f07', PAINT, caps=False)
+    for y in [.66 + i * .062 for i in range(24)]:
+        for x in (-.2, .2): z = -.17 - .085 * max(0, y - .6) - .012 - x * x * .16; m.ball(.0045, (x, y, z), '#c9b9a0', METAL, 5, 3)
+    m.loft([ring(2.1, .47, -.31, -1.05, 2), ring(2.14, .52, -.27, -1.1, 2), ring(2.45, .53, -.26, -1.11, 2), ring(2.62, .5, -.3, -1.08, 2), ring(2.66, .45, -.35, -1.03, 2)], '#b9b2a2', METAL, caps=False)
+    c = Vector((0, 2.42, -.685))
+    for i in range(9):  # radial engine, cylinder heads stand proud of the cowl
+        a = i * math.tau / 9 + math.pi / 2; d = Vector((math.cos(a), 0, math.sin(a))); q = d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        for k in range(7): m.cyl(.085, .085, .012, c + d * (.4 + k * .022), '#4a4c4e', METAL, 14, rot=q)
+        m.cyl(.06, .06, .2, c + d * .46, '#6a6c6e', METAL, 12, rot=q); m.cyl(.05, .04, .05, c + d * .575, '#2b2c2d', METAL, 10, rot=q); [m.rod(c + d * .2 + Vector((0, -.05, 0)) + s, c + d * .56 + Vector((0, -.05, 0)) + s, .009, CHR, METAL, 6) for s in (Vector((d.z, 0, -d.x)) * .035, Vector((d.z, 0, -d.x)) * -.035)]
+    for x in (-1, 1): m.rod((x * .43, 2.1, -.75), (x * .5, 1.1, -.86), .035, '#6b5443', METAL, 12)
+    # panel, coaming, windscreen
+    m.box((.94, .025, .34), (0, .585, -.34), '#5a3219', MATTE, .008, 2); m.box((.97, .02, .36), (0, .6, -.34), '#1d1511')
+    for x, z, r in DIALS: m.lathe([(r, 0), (r + .012, .004), (r + .014, .016), (r + .004, .022), (r - .002, .012)], '#b08a4c', METAL, 28, T((x, .572, z)) @ R(math.pi / 2, 'X')); [m.cyl(.0045, .0045, .006, (x + (r + .018) * math.cos(a), .57, z + (r + .018) * math.sin(a)), CHR, METAL, 6, 'Y') for a in (.785, 2.356, 3.927, 5.498)]
+    for i, x in enumerate((-.4, -.36, .36, .4)): m.rod((x, .575, -.44), (x, .535, -.43 if i % 2 else -.45), .005, CHR, METAL, 6); m.ball(.008, (x, .533, -.43 if i % 2 else -.45), CHR, METAL, 8, 6)
+    for pts in ([Vector((x, .575, -.158 - .5 * max(0, abs(x) - .3) ** 2 * 4)) for x in (-.485 + .97 * i / 24 for i in range(25))], *[[Vector((sx * (.462 + .012 * math.sin(i / 20 * math.pi)), .58 - 1.15 * i / 20, -.25 - .02 * math.sin(i / 20 * math.pi))) for i in range(21)] for sx in (-1, 1)]):  # stitched leather rolls
+        rings = []; N = len(pts) - 1
+        for i, p in enumerate(pts): d = (pts[min(N, i + 1)] - pts[max(0, i - 1)]).normalized(); q = Vector((0, 0, 1)); s0 = d.cross(q).normalized(); rings.append([p + s0 * math.cos(t) * .026 + q * math.sin(t) * .024 for t in (k * math.tau / 14 for k in range(14))])
+        m.loft(rings, lea, MATTE)
+        for p in [pts[j].lerp(pts[j + 1], f) for j in range(N) for f in (.25, .75)]: m.ball(.0028, p + Vector((0, -.008 if abs(pts[0].x + pts[-1].x) < .1 else 0, .0245)), '#c49a62', MATTE, 5, 3)
+    for x in (-1, 1):  # side walls and longerons
+        m.loft([[(x * .44, y, -.27), (x * .47, y, -.27), (x * .47, y, -1.0), (x * .44, y, -1.0)] for y in (-.6, -.2, .2, .6)], '#6e1409', PAINT); m.rod((x * .42, -.6, -.5), (x * .42, .58, -.5), .012, '#a98a5a', MATTE, 8); m.rod((x * .42, .15, -.3), (x * .42, .15, -.95), .01, '#a98a5a', MATTE, 8)
+    m.box((.5, .36, .06), (0, .3, -1.0), '#3b2a1b'); m.rod((.36, .1, -.42), (.36, .25, -.36), .011, '#26282a', METAL, 8); m.ball(.022, (.36, .255, -.35), '#b3271a', PAINT, 12, 8)
+    fr = [(-.34, .60, -.2), (-.27, .7, .09), (.27, .7, .09), (.34, .60, -.2)]; bl = [(-.17, .8, -.2), (-.15, .74, .1), (.15, .74, .1), (.17, .8, -.2)]
+    for a, b in ((fr[0], fr[1]), (fr[3], fr[2]), (bl[0], bl[1]), (bl[3], bl[2]), (fr[0], bl[0]), (bl[0], bl[3]), (bl[3], fr[3]), (fr[1], bl[1]), (bl[1], bl[2]), (bl[2], fr[2])): m.rod(a, b, .0075, dk, METAL, 8)
+    # wings, ribs, struts, wires
+    def wing(x0, x1, y, z, ch, col, dih, notch=0):
+        sec, N = [], 30
+        for i in range(N + 1):
+            x = x0 + (x1 - x0) * i / N; t = abs(x) / max(abs(x0), abs(x1)); k = math.sqrt(max(.03, 1 - max(0, (t - .86) / .14) ** 2)); c = ch * (.5 + .5 * k); cut = notch * max(0, 1 - (abs(x) / .55) ** 4); th = .13 * (.4 + .6 * k) * (1 if i % 2 else .9); zz = z + dih * abs(x)
+            af = [(-.5, 0), (-.35, .2), (-.1, .55), (.18, .85), (.36, .8), (.46, .5), (.5, .12), (.47, -.15), (.3, -.22), (0, -.2), (-.3, -.1)]; sec.append([(x, y + (p * c if p > -.3 else p * c + cut), zz + q * th) for p, q in af])
+        m.loft(sec, col, PAINT); [m.loft([[(x + e, y + ch * .47, z + dih * abs(x) - .034), (x + e, y - ch * .45 + notch * max(0, 1 - (abs(x) / .55) ** 4), z + dih * abs(x) - .02), (x + e, y - ch * .45 + notch * max(0, 1 - (abs(x) / .55) ** 4), z + dih * abs(x) - .012), (x + e, y + ch * .47, z + dih * abs(x) - .024)] for e in (-.012, .012)], '#b9ad90', MATTE) for x in [x0 + (x1 - x0) * (i + .5) / 26 for i in range(26)] if abs(x) < 4.2]
+    wing(-4.7, 4.7, 1.15, .72, 1.4, lambda f: lin(cr) if f.normal.z < 0 else lin(red), .02, .34); [wing(*sorted((s * .46, s * 4.3), key=lambda v: v * s), .75, -.95, 1.3, lambda f: lin(red), .055) for s in (-1, 1)]
+    for x in (-1, 1):
+        for y in (1.62, .72): m.loft([[(x * X + .012 * math.cos(a), Y + .045 * math.sin(a), Z) for a in (k * math.tau / 10 for k in range(10))] for X, Y, Z in ((3.05, y - .4, -.8), (3.1, y, .76))], '#b98a4e', PAINT)
+        for y, Y in ((1.5, 1.55), (.85, .8)): m.loft([[(x * X + .01 * math.cos(a), y2 + .032 * math.sin(a), Z) for a in (k * math.tau / 8 for k in range(8))] for X, y2, Z in ((.36, y, -.24), (.5, Y, .7))], '#b98a4e', PAINT)
+        for y in (1.55, .78): m.rod((x * .5, y, .7), (x * 3.02, y - .4, -.76), .005, '#c8ccd0', METAL, 5); m.rod((x * .46, y - .2, -.85), (x * 3.08, y, .74), .005, '#c8ccd0', METAL, 5); m.rod((x * .46, y - .26, -.85), (x * 3.08, y - .06, .74), .005, '#c8ccd0', METAL, 5)
+        m.rod((x * 3.07, 1.2, -.78), (x * 3.09, .75, .74), .004, '#c8ccd0', METAL, 5)
+    m.done(1, angle=40, dist=.5)
+    st = Model('stick'); st.cyl(.055, .04, .08, (0, 0, .02), '#1a1a1b', RUBBER, 16); st.rod((0, 0, .04), (0, -.03, .42), .014, '#55595c', METAL, 10); st.rod((0, -.03, .42), (0, -.04, .56), .022, '#171616', RUBBER, 12, .026); st.ball(.026, (0, -.04, .56), '#171616', RUBBER, 12, 8); st.cyl(.009, .009, .01, (0, -.062, .565), '#c22a1a', PAINT, 10, 'Y'); st.done(1)
+DIALS = [(-.27, -.27, .062), (-.09, -.27, .062), (.09, -.27, .062), (.27, -.27, .062), (-.18, -.415, .05), (0, -.415, .05), (.18, -.415, .05)]
+
 def desk():
     m = Model('mug'); w = '#ddd7c9'; m.lathe([(0, .1), (3, .1), (3.15, 0), (3.5, 0), (3.8, .25), (3.98, .9), (4.02, 5), (4, 9.2), (3.94, 9.45), (3.8, 9.52), (3.66, 9.42), (3.62, 9), (3.6, 1.2), (3.2, .7), (0, .6)], w, GLASS, 56); pts = [Vector((3.9 + 3.0 * math.sin(t * math.pi) ** .75, 0, 8 - 5.7 * t - .4 * math.sin(t * math.pi))) for t in (i / 14 for i in range(15))]; rings = []
     for i, p in enumerate(pts): d = (pts[min(14, i + 1)] - pts[max(0, i - 1)]).normalized(); nx = Vector((0, 1, 0)).cross(d); rings.append([p + Vector((0, 1, 0)) * math.cos(a) * .72 + nx * math.sin(a) * .42 for a in (k * math.tau / 12 for k in range(12))])
@@ -374,7 +423,23 @@ def leaves():
         o = m.done(1, ao=False); o.data.materials.append(mt); S.view_settings.view_transform = 'Standard'; S.render.filepath = TMP + '/leaf.png'; bpy.ops.render.render(write_still=True); a = np.array(Image.open(S.render.filepath).convert('RGBA')); mean = a[a[..., 3] > 200][:, :3].mean(0); k = a[..., 3:] / 255; a[..., :3] = a[..., :3] * (k > .3) + mean * (k <= .3); at.paste(Image.fromarray(a), (i % 2 * px, (1 - i // 2) * px))
     at.save(OUT + '/leaves.png', optimize=True)
 
-what = sys.argv[1:] or ['models', 'tiles', 'leaves']
-if 'models' in what: cars(); boats(); street(); plane(); desk(); trees(); export()
+what = sys.argv[1:] or ['models', 'tiles', 'leaves', 'cards']
+if 'models' in what: cars(); boats(); street(); plane(); cockpit(); desk(); trees(); export()
 if 'tiles' in what: tiles()
 if 'leaves' in what: leaves()
+
+def cards():
+    """side views of the trees, for the thousands that stand too far away to be models"""
+    from PIL import Image
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tabletown.blend')); global S; S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.samples = 24; S.cycles.use_denoising = False; S.render.film_transparent = True; S.view_settings.view_transform = 'Standard'; S.render.resolution_x = S.render.resolution_y = 256; S.render.image_settings.file_format = 'PNG'; S.render.image_settings.color_mode = 'RGBA'
+    names = ['tree_round', 'tree_tall', 'tree_round_bare', 'tree_tall_bare', 'tree_fir', 'tree_cypress', 'tree_palm']; keep = [bpy.data.objects[n] for n in names]
+    for o in bpy.data.objects: o.hide_render = True
+    m = bpy.data.materials.new('c'); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; N.clear(); out, mix, tr, em = (N.new('ShaderNode' + k) for k in ('OutputMaterial', 'MixShader', 'BsdfTransparent', 'Emission')); a = N.new('ShaderNodeVertexColor'); a.layer_name = 'Col'; t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(OUT + '/leaves.png'); u, w = N.new('ShaderNodeUVMap'), N.new('ShaderNodeUVMap'); u.uv_map, w.uv_map = 'UVMap', 'Part'; L.new(u.outputs[0], t.inputs[0]); sx = N.new('ShaderNodeSeparateXYZ'); L.new(w.outputs[0], sx.inputs[0])
+    def M(op, x, y): n = N.new('ShaderNodeMath'); n.operation = op; L.new(x, n.inputs[0]); (L.new(y, n.inputs[1]) if hasattr(y, 'links') else setattr(n.inputs[1], 'default_value', y)); return n.outputs[0]
+    bark = M('LESS_THAN', sx.outputs[0], .4); L.new(M('MAXIMUM', M('GREATER_THAN', t.outputs[1], .42), bark), mix.inputs[0]); L.new(tr.outputs[0], mix.inputs[1]); L.new(em.outputs[0], mix.inputs[2]); L.new(mix.outputs[0], out.inputs[0]); L.new(a.outputs[0], em.inputs[0])
+    c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co; co.rotation_euler = (math.pi / 2, 0, 0); sheet = Image.new('RGBA', (1024, 512))
+    for i, o in enumerate(keep):
+        o.hide_render = False; o.data.materials.clear(); o.data.materials.append(m); z = [v.co.z for v in o.data.vertices]; c.ortho_scale = max(z); co.location = (0, -20, max(z) / 2); S.render.filepath = TMP + '/card.png'; bpy.ops.render.render(write_still=True); o.hide_render = True
+        d = np.array(Image.open(S.render.filepath).convert('RGBA')).astype(float); k = d[..., 3:] / 255; mean = d[d[..., 3] > 128][:, :3].mean(0); d[..., :3] = d[..., :3] * (k > .3) + mean * (k <= .3); sheet.paste(Image.fromarray(d.astype('uint8')), (i % 4 * 256, i // 4 * 256))
+    sheet.save(OUT + '/cards.png', optimize=True)
+if 'cards' in what: cards()

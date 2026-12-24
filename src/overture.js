@@ -19,8 +19,8 @@ const polys = g => { const out = []; for (const r of g) if (area(r) > 0 || !out.
 const W = { motorway: 15, trunk: 13, primary: 12.5, secondary: 11, tertiary: 9, residential: 6.5, unclassified: 6.5, living_street: 6, service: 4, unknown: 4, pedestrian: 8, footway: 2, path: 1.6, cycleway: 2.2, steps: 2.4, track: 3 };
 const USE = { park: 'park', garden: 'park', cemetery: 'park', grave_yard: 'park', dog_park: 'park', grass: 'grass', meadow: 'grass', village_green: 'grass', recreation_ground: 'grass', recreation_grass: 'grass', flowerbed: 'grass', golf_course: 'grass', fairway: 'grass', green: 'grass', farmland: 'farm', orchard: 'farm', vineyard: 'farm', allotments: 'farm', forest: 'wood', wood: 'wood', scrub: 'scrub', heath: 'scrub', shrub: 'scrub', beach: 'sand', sand: 'sand', bare_rock: 'rock', pitch: 'pitch', track: 'court', playground: 'court', plaza: 'plaza', pedestrian: 'plaza', residential: 'yard', retail: 'paved', commercial: 'paved', industrial: 'paved', railway: 'paved', grassland: 'grass' };
 
-export async function fetchOverture(lat, lon) {
-  const o = { buildings: [], roads: [], rails: [], areas: [], streams: [], trees: [], rows: [], pois: [], coast: [], crossings: [], source: 'overture' }, seen = new Map(), H = HALF + 2;
+export async function fetchOverture(lat, lon, half = HALF) {
+  const o = { buildings: [], roads: [], rails: [], areas: [], streams: [], trees: [], rows: [], pois: [], coast: [], crossings: [], source: 'overture' }, seen = new Map(), H = half + 2;
   const jobs = [features('buildings', lat, lon, H, (l, p, g, t, cut) => {
     if (t !== 3 || p.is_underground === true) return; const part = l === 'building_part', key = p.id || Math.random();
     for (const q of polys(g)) { const b = { ...q, part, h: p.height, minH: p.min_height || (p.min_floor || 0) * 3.1 || 0, lv: p.num_floors, kind: p.class || { religious: 'church', outbuilding: 'shed', industrial: 'industrial', commercial: 'commercial' }[p.subtype] || p.subtype || 'yes', shape: p.roof_shape, roofH: p.roof_height, col: p.facade_color, roofCol: p.roof_color, name: p['@name'], cut };
@@ -38,7 +38,7 @@ export async function fetchOverture(lat, lon) {
     if (l === 'land' && t === 1 && p.class === 'tree') return void g.forEach(q => o.trees.push(q[0])); if (l === 'land' && t === 2 && p.class === 'tree_row') return void g.forEach(q => o.rows.push(q));
     if ((l === 'land' || l === 'land_use') && t === 3) { let cls = USE[p.class]; if (cls === 'pitch' && !/soccer|football|cricket|rugby/.test(p.source_tags || '')) cls = 'court'; if (cls) o.areas.push({ cls, polys: polys(g) }); }
   })];
-  const opt = features('places', lat, lon, HALF, (l, p, g, t) => { if (t !== 1 || !p['@name'] || !(p.confidence > .55) || p.operating_status && p.operating_status !== 'open') return; const n = p['@name'].trim(); if (n.length > 2 && n.length < 46) o.pois.push({ p: g[0][0], name: n, kind: (p.basic_category || '').replace(/_/g, ' '), sure: p.confidence }); }).catch(e => console.warn('places', e));
+  const opt = half > HALF ? Promise.resolve() : features('places', lat, lon, HALF, (l, p, g, t) => { if (t !== 1 || !p['@name'] || !(p.confidence > .55) || p.operating_status && p.operating_status !== 'open') return; const n = p['@name'].trim(); if (n.length > 2 && n.length < 46) o.pois.push({ p: g[0][0], name: n, kind: (p.basic_category || '').replace(/_/g, ' '), sure: p.confidence }); }).catch(e => console.warn('places', e));
   await Promise.all(jobs); await Promise.race([opt, new Promise(r => setTimeout(r, 4000))]); return o;
 }
 

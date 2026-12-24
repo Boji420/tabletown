@@ -46,5 +46,5 @@ export function makeRoom(scene) {
   const setPlate = text => { const c = document.createElement('canvas'); c.width = 2048; c.height = 102; const x = c.getContext('2d'); x.fillStyle = '#c19a55'; x.fillRect(0, 0, 2048, 102); for (let i = 0; i < 700; i++) { x.fillStyle = `rgba(${Math.random() > .5 ? '255,235,190' : '80,50,10'},.05)`; x.fillRect(0, Math.random() * 102, 2048, 1); } let fs = 62; x.textAlign = 'center'; x.textBaseline = 'middle'; const T = text.toUpperCase(); do x.font = `${fs}px Marcellus, serif`; while (x.measureText(T).width > 1880 && (fs -= 3) > 20); x.fillStyle = 'rgba(255,240,205,.7)'; x.fillText(T, 1024, 55); x.fillStyle = '#2c1d08'; x.fillText(T, 1024, 53); for (const i of [30, 2018]) { x.beginPath(); x.arc(i, 51, 11, 0, 7); x.fillStyle = '#6d4f20'; x.fill(); }
     plateMat.map?.dispose(); plateMat.map = new THREE.CanvasTexture(c); plateMat.map.colorSpace = THREE.SRGBColorSpace; plateMat.map.anisotropy = 8; plateMat.needsUpdate = true; };
   const setPaper = t => { paperMat.map?.dispose(); paperMat.map = t; paperMat.color.set('#fff'); paperMat.needsUpdate = true; };
-  return { spot, bulbMat, sky, dome, envScene, setPlate, setPaper };
+  return { group: g, spot, bulbMat, sky, dome, envScene, setPlate, setPaper };
 }

@@ -83,7 +83,7 @@ export function sunPosition(ms, lat, lon) {
 /* ---------- terrain ---------- */
 const TN = 96;
 export async function fetchTerrain(lat, lon) {
-  const g = new Float32Array((TN + 1) ** 2), flat = { g, max: 0 };
+  const g = new Float32Array((TN + 1) ** 2), flat = { g, max: 0, lo: 0, s: 1 };
   try {
     const z = 14, n = 2 ** z, k = Math.cos(lat * Math.PI / 180);
     const tx = l => (l + 180) / 360 * n, ty = l => (1 - Math.asinh(Math.tan(l * Math.PI / 180)) / Math.PI) / 2 * n;
@@ -114,8 +114,17 @@ export async function fetchTerrain(lat, lon) {
     if (!isFinite(lo)) return flat;
     const relief = (hi - lo) * M, s = relief > 26 ? 26 / relief : relief < .4 ? 0 : 1; // keep mountains on the desk, ignore noise on plains
     for (let i = 0; i < A.length; i++) A[i] = (A[i] - lo) * M * s;
-    return { g: A, max: relief * s };
-  } catch (e) { console.warn('terrain', e); return { g: new Float32Array((TN + 1) ** 2), max: 0 }; }
+    return { g: A, max: relief * s, lo, s };
+  } catch (e) { console.warn('terrain', e); return { g: new Float32Array((TN + 1) ** 2), max: 0, lo: 0, s: 1 }; }
+}
+// raw elevation in metres over a much wider square, for the land beyond the model
+export async function elevation(lat, lon, half, N, z, blur) {
+  const n = 2 ** z, k = Math.cos(lat * Math.PI / 180), W = N + 1, tiles = {}, tx = l => (l + 180) / 360 * n, ty = l => (1 - Math.asinh(Math.tan(l * Math.PI / 180)) / Math.PI) / 2 * n;
+  const tile = (x, y) => tiles[x + '/' + y] ??= get(`/terrain/${z}/${x}/${y}.png`, 12000).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })).then(im => { const c = new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0); return c.getImageData(0, 0, 256, 256).data; }).catch(() => null);
+  let A = new Float32Array(W * W), B = new Float32Array(W * W); const pos = []; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = (i / N * 2 - 1) * half * 10, Z = (j / N * 2 - 1) * half * 10, fx = tx(lon + X / (111320 * k)), fy = ty(lat - Z / 110574); pos.push(fx, fy); tile(Math.floor(fx), Math.floor(fy)); }
+  const got = {}; for (const q in tiles) got[q] = await tiles[q]; for (let i = 0; i < W * W; i++) { const fx = pos[i * 2], fy = pos[i * 2 + 1], d = got[Math.floor(fx) + '/' + Math.floor(fy)]; if (!d) continue; const o = (Math.floor(fy % 1 * 256) * 256 + Math.floor(fx % 1 * 256)) * 4; A[i] = Math.max(-5, d[o] * 256 + d[o + 1] + d[o + 2] / 256 - 32768); }
+  for (let p = 0; p < blur; p++) { for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { let s = 0, c = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const a = i + x, b = j + y; if (a >= 0 && b >= 0 && a < W && b < W) { s += A[b * W + a]; c++; } } B[j * W + i] = s / c; } [A, B] = [B, A]; }
+  return (x, z_) => { const u = Math.min(N - .001, Math.max(0, (x / half + 1) / 2 * N)), v = Math.min(N - .001, Math.max(0, (z_ / half + 1) / 2 * N)), i = u | 0, j = v | 0, a = u - i, b = v - j; return (A[j * W + i] * (1 - a) + A[j * W + i + 1] * a) * (1 - b) + (A[(j + 1) * W + i] * (1 - a) + A[(j + 1) * W + i + 1] * a) * b; };
 }
 export const sampler = t => (x, z) => {
   const u = Math.min(TN - .001, Math.max(0, (x / SIZE + .5) * TN)), v = Math.min(TN - .001, Math.max(0, (z / SIZE + .5) * TN));
@@ -136,7 +145,7 @@ export async function fetchMap(place) {
   return fetchOSM(place);
 }
 // real trees and satellite colour; the city still builds without them
-export const fetchNature = ({ lat, lon }) => Promise.all(['trees', 'sat'].map(k => get(`/api/${k}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&m=${SIZE * 10}`, 9000).then(r => r.json()).catch(e => (console.warn(k, e), null)))).then(([t, s]) => ({ trees: t?.trees, sat: s && { n: s.n, d: Uint8Array.from(atob(s.rgb), c => c.charCodeAt(0)) } }));
+export const fetchNature = ({ lat, lon }) => Promise.all(['trees', 'sat'].map(k => get(`/api/${k}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&m=${SIZE * 10}`, 13000).then(r => r.json()).catch(e => (console.warn(k, e), null)))).then(([t, s]) => ({ trees: t?.trees, sat: s && { n: s.n, d: Uint8Array.from(atob(s.rgb), c => c.charCodeAt(0)) } }));
 async function fetchOSM(place) {
   const { lat, lon } = place, q = overpassQuery(lat, lon);
   if (place.baked) try { return parseOSM(await (await get(place.baked, 8000)).json(), lat, lon); } catch (e) { console.warn('baked', e); }

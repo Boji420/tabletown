@@ -9,6 +9,9 @@ Type any address and get that neighbourhood as a 1:1000 model on a desk, lit by 
 - `src/data.js`: search (city list, Photon, Nominatim), backup maps (Overpass, OpenFreeMap), weather (Open-Meteo), terrain, sun position
 - `src/ground.js`, `src/city.js`, `src/shade.js`: painting the slab, building the city, shaders
 - `src/room.js`, `src/post.js`, `src/weatherfx.js`: desk, clouds and lens, rain, snow, lightning
+- `src/world.js`: 4.4 km of city, measured trees and satellite land to the horizon, for flying at full scale
+- `src/sky.js`, `src/cockpit.js`: physical sky, pilot's seat with working instruments
+- `api/far.js`: cloud-free Sentinel-2 mosaic of the surroundings
 - `src/game.js`: the flying game
 - `src/assets.js`: loads the Blender models and facade tiles
 - `models/build.py`: builds every model, facade tile and leaf sheet in Blender (`pip install bpy pillow numpy`). `models/tabletown.blend` opens in Blender 5.3

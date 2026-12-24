@@ -6,7 +6,7 @@ export const geo = {}, tex = {};
 export const LEAF = 8;
 const img = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
 export async function loadAssets() {
-  const [gltf, col, nrm, msk, leaf] = await Promise.all([new GLTFLoader().loadAsync('/assets/models.glb'), ...['facade_col', 'facade_nrm', 'facade_msk', 'leaves'].map(n => img(`/assets/${n}.png`))]);
+  const [gltf, col, nrm, msk, leaf, card] = await Promise.all([new GLTFLoader().loadAsync('/assets/models.glb'), ...['facade_col', 'facade_nrm', 'facade_msk', 'leaves', 'cards'].map(n => img(`/assets/${n}.png`))]);
   gltf.scene.traverse(o => { if (!o.isMesh) return; const g = o.geometry, n = g.attributes.position.count, p = g.attributes.uv1 || g.attributes.uv, a = new Float32Array(n), c = new Float32Array(n * 3), C = g.attributes.color, N = g.attributes.normal, P = g.attributes.position; g.computeBoundingBox(); const h = g.boundingBox.max.y, v = new THREE.Vector3(), w = new THREE.Vector3();
     for (let i = 0; i < n; i++) { a[i] = Math.round(p.getX(i) * 16); c[i * 3] = C.getX(i); c[i * 3 + 1] = C.getY(i); c[i * 3 + 2] = C.getZ(i);
       if (a[i] === LEAF) { v.fromBufferAttribute(P, i).sub(w.set(0, h * .55, 0)); v.y *= .8; v.normalize(); N.setXYZ(i, v.x, v.y * .8 + .25, v.z); } }
@@ -15,6 +15,7 @@ export async function loadAssets() {
   const px = 256, L = 10, data = im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height).data; }, A = data(col), B = data(nrm), M = data(msk), W = px * 5, a = new Uint8Array(px * px * 4 * L), b = new Uint8Array(px * px * 4 * L);
   for (let l = 0, o = 0; l < L; l++) for (let y = 0; y < px; y++) for (let x = 0; x < px; x++, o += 4) { const s = (((l / 5 | 0) * px + y) * W + l % 5 * px + x) * 4; a[o] = A[s]; a[o + 1] = A[s + 1]; a[o + 2] = A[s + 2]; a[o + 3] = M[s]; b[o] = B[s]; b[o + 1] = B[s + 1]; b[o + 2] = M[s + 1]; b[o + 3] = 255; }
   for (const [k, d] of [['fac', a], ['fan', b]]) { const t = tex[k] = new THREE.DataArrayTexture(d, px, px, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; }
+  { const t = tex.card = new THREE.Texture(card); t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; }
   const t = tex.leaf = new THREE.Texture(leaf); t.flipY = false; t.anisotropy = 4; t.needsUpdate = true;
 }
 const VH = 'attribute float aPart;varying float vPt;varying vec3 vO,vWN;varying vec2 vU;';

@@ -9,6 +9,6 @@ export async function GET(req) {
     const [d] = await im.readRasters({ window: [a, b, a + w, b + hh] }), s = new Float32Array(w * hh), g = r * c, out = [];
     for (let y = 1; y < hh - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (d[i] < 2 || d[i] > 60) continue; let t = 0; for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) { const v = d[i + j * w + l]; t += (v > 60 ? 0 : v) * (j || l ? 1 : 2); } s[i] = t / 10; }
     for (let y = 2; y < hh - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x, v = s[i]; if (v < 2.4) continue; const e = Math.min(6, Math.max(2, Math.round((1.4 + v * .13) / g))); let top = true; for (let j = -e; j <= e && top; j++) for (let l = -e; l <= e; l++) { const Yy = y + j, Xx = x + l; if (Yy < 0 || Xx < 0 || Yy >= hh || Xx >= w || j * j + l * l > e * e) continue; const u = s[Yy * w + Xx]; if (u > v || (u === v && (j < 0 || (j === 0 && l < 0)))) { top = false; break; } } if (top) out.push([Math.round(((a + x + .5) * r + ox - cx) * c * 10), Math.round((cy - (oy - (b + y + .5) * r)) * c * 10), Math.round(v * 10)]); }
-    out.sort((p, u) => u[2] - p[2]); return reply({ trees: out.slice(0, 9000).flat() }); // decimetres east, south, high
+    out.sort((p, u) => u[2] - p[2]); return reply({ trees: out.slice(0, m > 1600 ? 32000 : 9000).flat() }); // decimetres east, south, high
   } catch (e) { console.error(String(e)); return new Response('no tree data', { status: 503 }); }
 }
