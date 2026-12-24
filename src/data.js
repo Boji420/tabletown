@@ -30,12 +30,13 @@ export async function searchPlaces(q, final) {
 }
 
 /* ---------- weather ---------- */
-export async function fetchWeather(lat, lon, again = true) {
-  try { return await askWeather(lat, lon); } catch (e) { if (!again) throw e; await wait(4000); return askWeather(lat, lon); }
+export async function fetchWeather(lat, lon) {
+  try { return await askWeather(lat, lon, `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=${CUR}&wind_speed_unit=ms&timezone=auto`); }
+  catch { return askWeather(lat, lon, `/api/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`); }
 }
-async function askWeather(lat, lon) {
-  const cur = 'temperature_2m,weather_code,cloud_cover,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,snow_depth,visibility';
-  const j = await (await get(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=${cur}&wind_speed_unit=ms&timezone=auto`, 9000)).json();
+const CUR = 'temperature_2m,weather_code,cloud_cover,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,snow_depth,visibility';
+async function askWeather(lat, lon, url) {
+  const j = await (await get(url, 9000)).json();
   const c = j.current;
   return { ...fromCode(c.weather_code), temp: c.temperature_2m, cloud: Math.max(c.cloud_cover / 100, fromCode(c.weather_code).cloudMin), wind: c.wind_speed_10m, windDir: c.wind_direction_10m,
     depth: c.snow_depth || 0, offset: j.utc_offset_seconds, live: true };
