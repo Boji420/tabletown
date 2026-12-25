@@ -18,4 +18,4 @@ Type any address and get that neighbourhood as a 1:1000 model on a desk, lit by 
 - `models/cities.cjs`: makes the world city list
 - `api/osm.js`: cached map proxy, runs on Vercel
 
-No keys and no paid services. Map data © OpenStreetMap contributors. City list from GeoNames, CC BY 4.0.
+No keys and no paid services. Map data © OpenStreetMap contributors. City list from GeoNames, CC BY 4.0. Photographed wall, roof and ground surfaces from Poly Haven and ambientCG, CC0.

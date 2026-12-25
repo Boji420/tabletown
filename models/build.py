@@ -148,6 +148,17 @@ def street():
     m.done(.1)
     m = Model('dormer'); m.box((1.5, 2.2, 1.5), (0, 0, .75), '#ffffff', PAINT); m.box((.9, .05, 1.0), (0, -1.11, .82), GLS, GLASS); m.box((1.05, .1, .1), (0, -1.12, .28), '#e9e4da'); b = bmesh.new(); V = [b.verts.new(p) for p in ((-.95, -1.3, 1.45), (.95, -1.3, 1.45), (0, -1.3, 2.15), (-.95, 1.4, 1.45), (.95, 1.4, 1.45), (0, 1.4, 2.15))]; [b.faces.new([V[i] for i in f]) for f in ((0, 1, 2), (0, 2, 5, 3), (1, 4, 5, 2))]; m.bm(b, '#5e6167'); m.done(.1)
 
+def balconies():
+    for nm in ('balcony_open', 'balcony_rail', 'balcony_glass'):
+        m = Model(nm); c = '#ffffff'; m.box((3.0, 1.15, .16), (0, -.57, -.08), '#a9a69f')
+        if nm == 'balcony_open': m.box((3.0, .09, 1.0), (0, -1.1, .5), c, PAINT); [m.box((.09, 1.1, 1.0), (x, -.55, .5), c, PAINT) for x in (-1.455, 1.455)]; m.box((3.06, .15, .05), (0, -1.1, 1.02), '#77746d')
+        if nm == 'balcony_rail': m.box((3.0, .05, .05), (0, -1.1, 1.0), '#4a4c4d', METAL); [m.box((.05, 1.1, .05), (x, -.55, 1.0), '#4a4c4d', METAL) for x in (-1.47, 1.47)]; [m.box((.025, .025, .98), (-1.45 + i * .263, -1.1, .5), '#4a4c4d', METAL) for i in range(12)]; [m.box((.025, .025, .98), (x, -.2 - i * .28, .5), '#4a4c4d', METAL) for x in (-1.47, 1.47) for i in range(3)]
+        if nm == 'balcony_glass':
+            m.box((3.0, .08, .95), (0, -1.1, .47), c, PAINT); [m.box((.08, 1.1, .95), (x, -.55, .47), c, PAINT) for x in (-1.46, 1.46)]; m.box((2.9, .02, 1.65), (0, -1.08, 1.8), GLS, GLASS); [m.box((.02, 1.0, 1.65), (x, -.55, 1.8), GLS, GLASS) for x in (-1.44, 1.44)]
+            for z in (.98, 2.62): m.box((3.02, .07, .08), (0, -1.1, z), '#e9e9e6')
+            [m.box((.07, .07, 1.7), (x, -1.1, 1.8), '#e9e9e6') for x in (-1.46, -.73, 0, .73, 1.46)]; m.box((3.05, 1.15, .1), (0, -.57, 2.72), '#a9a69f')
+        m.done(.1)
+
 def plane():
     red, cr = '#b8200f', '#efe6d0'; m = Model('plane'); n = 16; rings = []
     for y, r, z, sq in ((-1.12, .02, .09, 1), (-1.0, .06, .08, 1), (-.75, .095, .055, 1), (-.4, .15, .02, 1.05), (-.05, .195, 0, 1.08), (.25, .215, 0, 1.04), (.45, .22, 0, 1), (.55, .215, 0, 1)): rings.append([(r * math.cos(a) * .94, y, z + r * math.sin(a) * sq * (1.08 if math.sin(a) > 0 else 1)) for a in (i * math.tau / n for i in range(n))])
@@ -271,14 +282,14 @@ def tree(name, seed, H, trunk, blobs, tile, cards, size, cone=None, bark='#54402
     else:
         rows = cards
         for i in range(rows):
-            t = i / rows; z = H * (.14 + .82 * t); rad = cone * (1 - t) ** .85 + .15; k = max(4, int(8 * (1 - t) + 3))
+            t = i / rows; z = H * (.14 + .82 * t); rad = cone * (1 - t) ** .85 + .15; k = max(4, int(6 * (1 - t) + 3))
             for j in range(k): a = j * math.tau / k + i * 1.1 + rnd.uniform(-.2, .2); d = Vector((math.cos(a), math.sin(a), -.32)); n = Vector((math.cos(a) * .32, math.sin(a) * .32, 1)); L = rad * rnd.uniform(.88, 1.1); m.card((0, 0, z), n, d, max(.9, L * .95), L, tile, .55 + .45 * t + rnd.uniform(-.08, .08))
         for j in range(3): a = j * 1.05; m.card((0, 0, H * .86), (math.cos(a), math.sin(a), 0), (0, 0, 1), .9, H * .16, tile, .95)
     return m.done(.1, ao=False, angle=60)
 def trees():
     oak = [(0, 0, 6.6, 2.5, 2.1), (1.9, .5, 5.2, 1.9, 1.5), (-1.6, 1.2, 5.4, 1.9, 1.6), (-.4, -2, 5.1, 1.9, 1.5)]; tall = [(0, 0, 9, 1.9, 2.4), (.9, .4, 6.4, 1.8, 1.9), (-.9, -.5, 6.7, 1.8, 2)]
     tree('tree_round', 3, 8.6, .22, oak, 0, 96, 2.6); tree('tree_tall', 8, 11, .24, tall, 0, 84, 2.4); tree('tree_round_bare', 3, 8.6, .22, oak, 1, 46, 2.8, bark='#6a584a'); tree('tree_tall_bare', 8, 11, .24, tall, 1, 42, 2.7, bark='#6a584a')
-    tree('tree_fir', 5, 11.5, .2, [], 2, 14, 1, 2.6); tree('tree_cypress', 6, 10, .16, [(0, 0, 2.6, .85, 1.7), (0, 0, 5, .9, 2), (0, 0, 7.6, .6, 1.9)], 0, 62, 1.35)
+    tree('tree_fir', 5, 11.5, .2, [], 2, 21, 1, 2.3); tree('tree_cypress', 6, 10, .16, [(0, 0, 2.6, .85, 1.7), (0, 0, 5, .9, 2), (0, 0, 7.6, .6, 1.9)], 0, 62, 1.35)
     m = Model('tree_palm'); P = [Vector((.5 * (i / 7) ** 2, .12 * i / 7, 8.4 * i / 7)) for i in range(8)]; [m.rod(a, b, .2 - .01 * i, '#77634a', MATTE, 7, .185 - .01 * i) for i, (a, b) in enumerate(zip(P, P[1:]))]; c = P[-1]; rnd = random.Random(2)
     for i in range(17):
         a = i * 2.4; el = .75 - i * .085; d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el))); q = c.copy(); w = 1.25
@@ -369,23 +380,44 @@ def tiles():
         t = Tile().hole(0, .12, 1.65, 1.45).sash(0, .12, 1.65, 1.45, 2, 1, '#e9e8e4', .07); t.b(.42, .12, .05, 1.45, -.2, -.1, '#e9e8e4', 'trim').b(0, -.66, 1.8, .07, 0, .1, '#cfccc4', 'half')
         for x in (-1.6, 1.6): t.b(x, 0, .05, 3.6, -.01, .004, '#6e6b65', 'half', 0)
         t.b(0, -1.58, 3.6, .05, -.01, .004, '#6e6b65', 'half', 0).b(-1.15, -.75, .62, .46, 0, .32, '#d5d6d3', 'trim', .03); n = len(t.f); t.cyl(.17, .17, .02, (-1.2, -.33, -.75), '#46494b', MATTE, 14, 'Y'); t.k(n, 'trim'); return t
-    def t8():  # clay pantiles
-        t = Tile(); t.b(0, 0, 3.6, 3.6, -.2, -.1, '#5a4030', 'wall', 0); rnd = random.Random(6)
-        for j in range(-1, 9):
-            for i in range(-1, 11):
-                g = rnd.uniform(.68, 1.1); n = len(t.f); prof = [(-.16 + .32 * k / 8, .05 * math.cos((k / 8) * math.tau) * -1) for k in range(9)]; y0 = -1.8 + j * .4; dx = -1.6 + i * .32
-                b = bmesh.new(); V = [[b.verts.new((dx + x, -(z + d), y)) for x, z in prof] for y, d in ((y0, .09), (y0 + .46, .0), (y0, .06))]
-                for k in range(8): b.faces.new((V[0][k], V[0][k + 1], V[1][k + 1], V[1][k])); b.faces.new((V[2][k], V[2][k + 1], V[0][k + 1], V[0][k]))
-                t.bm(b, [g, g * rnd.uniform(.9, 1), g * rnd.uniform(.85, 1)]); t.k(n, 'wall')
+    # frames for ordinary housing; the wall itself comes from photographed plaster, brick and concrete
+    W_, D_ = '#e9e9e6', '#43474a'
+    def pvc(t, x, y, w, h, n=2, c=W_, d=.13): t.hole(x, y, w, h, depth=d + .03).sash(x, y, w, h, n, 1, c, .065, d); return t.b(x, y - h / 2 - .035, w + .16, .05, 0, .1, '#cfcdc6', 'trim')
+    def ac(t, x, y): t.b(x, y, .74, .5, .04, .36, '#d9dad6', 'trim', .03); n = len(t.f); t.cyl(.19, .19, .02, (x - .1, -.37, y), '#3e4142', MATTE, 16, 'Y'); t.k(n, 'trim'); return t.b(x + .3, y + .02, .06, .34, .36, .37, '#a9aaa6', 'trim', 0)
+    def u2():
+        t = Tile().hole(0, 0, 1.1, 1.75).sash(0, 0, 1.1, 1.75, 1, 2, '#e8e4da', .065); t.b(0, 1.0, 1.55, .24, 0, .045, '#cfc6b4', 'trim').b(0, -.94, 1.45, .12, 0, .14, '#cfc6b4', 'trim'); return t
+    def blind(t, x, y, w, h, f, c='#c9c4b6'):
+        for i in range(int(h * f / .055)): t.b(x, y + h / 2 - .03 - i * .055, w - .1, .046, -.12, -.075, c, 'trim', .006)
         return t
-    def t9():  # slates
-        t = Tile(); t.b(0, 0, 3.6, 3.6, -.2, -.1, '#444444', 'wall', 0); rnd = random.Random(7)
-        for j in range(-1, 14):
-            for i in range(-1, 12): g = rnd.uniform(.7, 1.12); y = -1.6 + j * .2667; n = len(t.f); t.box((.312, .025, .36), (-1.6 + (i + (.5 if j % 2 else 0)) * .32, -.03 - rnd.uniform(0, .008), y), [g, g, g * 1.03], MATTE, 0, 1, R(.09, 'X')); t.k(n, 'wall')
+    def u5(): return blind(pvc(Tile(), 0, .05, 1.45, 1.45), 0, .05, 1.45, 1.45, .62)
+    def u6(): return ac(pvc(Tile(), .25, .1, 1.45, 1.45), -1.02, -.72)
+    def u7(): t = pvc(Tile(), 0, .35, .72, .62, 1); return t.b(1.3, -.2, .09, 3.6, 0, .09, '#8f8f8a', 'trim', .02)
+    def balcony(t, par, col, posts=True):  # shaded recess with door and window behind the parapet
+        t.hole(0, .02, 2.86, 2.72, '#ffffff', .75, 'half').b(0, .02, 2.86, 2.72, -.8, -.72, '#b5b0a6', 'half', 0); t.b(-.75, -.2, .85, 2.1, -.7, -.66, '#10161a', 'glass', 0).sash(-.75, -.2, .85, 2.1, 1, 2, W_, .08, .66); t.b(.55, .15, 1.35, 1.35, -.7, -.66, '#10161a', 'glass', 0).sash(.55, .15, 1.35, 1.35, 2, 1, W_, .07, .66); t.b(0, -1.42, 3.05, .17, -.7, .12, '#a9a69f', 'half')
+        if par: t.b(0, -.86, 3.0, .98, .02, .1, col, 'half')
         return t
+    def u8(): t = balcony(Tile(), True, '#ffffff'); return t.b(0, -.35, 3.05, .06, 0, .13, '#77746d', 'trim')
+    def u9():
+        t = balcony(Tile(), False, ''); [t.b(-1.42 + i * .1185, -.86, .022, 1.0, .05, .075, '#4a4c4d', 'trim', 0) for i in range(25)]; t.b(0, -.36, 2.95, .05, .03, .1, '#4a4c4d', 'trim'); rnd = random.Random(3)
+        for i, c in enumerate(('#d9d6cf', '#5d7fa3', '#c0564a', '#e6e2d8', '#40506a', '#cfc9ba')): t.b(-1.15 + i * .46, .22 - rnd.uniform(0, .1), .36, .55 + rnd.uniform(0, .35), -.12, -.1, c, 'trim', 0)
+        return t.b(0, .56, 2.9, .015, -.13, -.11, '#888888', 'trim', 0)
+    def u10():
+        t = Tile().hole(0, .3, 2.86, 1.62, depth=.05).sash(0, .3, 2.86, 1.62, 4, 1, W_, .08, .02); t.b(0, -.92, 3.0, .82, 0, .06, '#e4e3de', 'half'); [t.b(-1.1 + i * .73, .3, .03, 1.5, -.05, .05, W_, 'trim') for i in range(4)]; return t.b(0, -1.42, 3.05, .17, 0, .13, '#a9a69f', 'half').b(0, 1.2, 3.0, .12, 0, .05, W_, 'trim')
+    def u11():
+        t = Tile().hole(0, .3, 2.86, 1.62, depth=.06).sash(0, .3, 2.86, 1.62, 6, 2, '#6d4b33', .05, .02); t.b(-.7, -.92, 1.5, .84, 0, .05, '#8b9a86', 'trim').b(.8, -.92, 1.45, .84, 0, .07, '#b9ab8d', 'trim').b(0, -1.42, 3.05, .17, 0, .13, '#98958d', 'half'); [t.b(-1.4 + i * .2, -.92, .02, .84, .05, .075, '#6f7d6b', 'trim', 0) for i in range(8)]; return t.b(.95, .3, .9, 1.45, -.03, .0, '#d5d0c2', 'trim', 0)
+    def u15():
+        t = Tile().hole(0, -.35, 3.0, 2.2, '#ffffff', .16, 'half').sash(0, -.35, 3.0, 2.2, 3, 1, '#2b2e31', .07, .1); t.b(0, 1.14, 3.1, .62, 0, .12, '#2c5a86', 'trim', .02); rnd = random.Random(8); x = -1.1
+        while x < 1.0: w = rnd.uniform(.1, .2); t.b(x, 1.14, w, .27, .12, .15, '#f3f0e6', 'trim', .01); x += w + .06
+        return t.b(0, -1.5, 3.1, .2, 0, .05, '#6f6a62', 'trim')
+    def u16():
+        t = Tile(); t.b(0, 0, 3.6, 3.6, -.3, 0, '#ffffff', 'wall', 0); t.b(-.45, -.45, 2.0, 2.3, 0, .02, '#6f7377', 'trim', 0); [t.b(-.45, -1.55 + i * .1, 1.92, .085, .01, .045, '#8d9297', 'trim', .012) for i in range(22)]; t.b(1.1, -.55, .85, 2.1, 0, .03, '#5a3d2b', 'trim'); t.b(1.1, -.2, .5, .9, .03, .045, '#10161a', 'glass', 0); return t.b(0, .98, 3.2, .1, 0, .3, '#8c8980', 'half')
+    def u17():
+        t = Tile().hole(0, -.5, 1.7, 2.2, depth=.35).sash(0, -.5, 1.7, 2.2, 2, 1, '#4b4034', .1, .3); t.b(0, .78, 2.5, .13, 0, .75, '#b5b1a7', 'half').b(0, -1.55, 2.3, .14, 0, .35, '#a5a29a', 'trim'); [t.b(-1.25, -.75 + i * .16, .4, .13, 0, .05, '#8f9498', 'trim') for i in range(6)]; return t.b(1.2, .2, .28, .2, 0, .06, '#d9b45a', 'trim')
+    def u18(): t = Tile(); t.b(0, 0, 3.6, 3.6, -.3, 0, '#ffffff', 'wall', 0); return t.b(.5, 1.0, .26, .26, 0, .03, '#b9b8b2', 'trim')
+    SET = (t0, t1, u2, lambda: pvc(Tile(), 0, .05, 1.45, 1.45), lambda: pvc(Tile(), 0, .05, 2.05, 1.45, 3), u5, u6, u7, u8, u9, u10, u11, t4, t5, t6, u15, u16, u17, u18, t3)
     from PIL import Image
-    px = 256; P = 2; A = Image.new('RGB', (px * 5, px * 2)); B = Image.new('RGB', (px * 5, px * 2)); C = Image.new('RGB', (px * 5, px * 2)); mats = {k: shader(k) for k in ('col', 'normal', 'mask')}
-    for i, f in enumerate((t0, t1, t2, t3, t4, t5, t6, t7, t8, t9)):
+    px = 256; P = 2; A = Image.new('RGB', (px * 5, px * 4)); B = Image.new('RGB', (px * 5, px * 4)); C = Image.new('RGB', (px * 5, px * 4)); mats = {k: shader(k) for k in ('col', 'normal', 'mask')}
+    for i, f in enumerate(SET):
         setup_cam(3.2, px, False); t = f(); o = t.done(1, ao=False, angle=30); me = o.data; a = me.color_attributes.new('Mask', 'FLOAT_COLOR', 'CORNER'); M = np.ones((len(me.loops), 4), np.float32)
         for p in me.polygons: M[list(p.loop_indices), :3] = t.mask[p.index]
         a.data.foreach_set('color', M.ravel()); im = {}
@@ -424,7 +456,7 @@ def leaves():
     at.save(OUT + '/leaves.png', optimize=True)
 
 what = sys.argv[1:] or ['models', 'tiles', 'leaves', 'cards']
-if 'models' in what: cars(); boats(); street(); plane(); cockpit(); desk(); trees(); export()
+if 'models' in what: cars(); boats(); street(); balconies(); plane(); cockpit(); desk(); trees(); export()
 if 'tiles' in what: tiles()
 if 'leaves' in what: leaves()
 
